@@ -1601,9 +1601,22 @@ triomics_b07_build_provenance_profile <- function(context, config_sha256, bundle
                          block_id, "Preserve the exact resolved feature and unit keys from the fit.")
     }
     registry <- context$feature_registry[as.character(context$feature_registry$block_id) == block_id, , drop = FALSE]
-    if (!nrow(registry) || !setequal(as.character(registry$feature_key), rownames(assay))) {
-      triomics_b07_abort("B_EXPORT_INCOMPLETE", "The FeatureRegistry does not cover the resolved matrix rows.",
-                         block_id, "Preserve the exact same-run FeatureRegistry rows for this block.")
+    raw_keys <- as.character(registry$feature_key)
+    fitted_keys <- rownames(assay)
+    if (block_id %in% context$prepared_clr_block_ids) {
+      # The source registry also owns features removed by A's fitted prevalence filter.
+      # Authenticate the surviving rows independently against the B fit's ordered A keys.
+      prepared <- context$block_results$preparation_summary$blocks[[block_id]]
+      valid_rows <- all(fitted_keys %in% raw_keys) &&
+        identical(as.integer(prepared$n_input_features), length(raw_keys)) &&
+        identical(as.integer(prepared$n_fitted_features), length(fitted_keys)) &&
+        identical(prepared$feature_key_hash, triomics_hash_text(triomics_canonical_json(as.list(fitted_keys))))
+    } else {
+      valid_rows <- setequal(raw_keys, fitted_keys)
+    }
+    if (!length(raw_keys) || anyDuplicated(raw_keys) || !valid_rows) {
+      triomics_b07_abort("B_EXPORT_INCOMPLETE", "The fitted rows do not match the same-run feature records.",
+                         block_id, "Preserve the raw FeatureRegistry and the ordered feature keys used for the fit.")
     }
     feature_id <- triomics_b07_prov_entity_id("feature_registry", block_id)
     feature_entities[[block_id]] <- feature_id
@@ -1628,6 +1641,9 @@ triomics_b07_build_provenance_profile <- function(context, config_sha256, bundle
       resolved_feature_scales = stats::setNames(as.list(as.character(block$scales)), as.character(block$feature_keys)),
       matrix_hash = triomics_b07_matrix_hash(block_id, assay)
     )
+    if (block_id %in% context$prepared_clr_block_ids) {
+      preprocessing_value$prepared_clr <- context$prepared_clr
+    }
     if (!is.null(context$synthetic_producer)) {
       synthetic <- context$synthetic_producer
       preprocessing_value$synthetic_response_identity <- list(

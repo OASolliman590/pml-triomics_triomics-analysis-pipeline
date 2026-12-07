@@ -228,6 +228,14 @@ triomics_validate_config_paths <- function(config, config_path) {
     for (i in seq_along(config$blocks)) {
       checks[[length(checks) + 1L]] <- list(key = sprintf("blocks[%d].file", i),
                                             path = config$blocks[[i]]$file)
+      if (!is.null(config$blocks[[i]]$sample_map)) {
+        checks[[length(checks) + 1L]] <- list(key = sprintf("blocks[%d].sample_map", i),
+                                              path = config$blocks[[i]]$sample_map)
+      }
+      if (!is.null(config$blocks[[i]]$cell_mask)) {
+        checks[[length(checks) + 1L]] <- list(key = sprintf("blocks[%d].cell_mask", i),
+                                              path = config$blocks[[i]]$cell_mask)
+      }
     }
   }
   resolved <- character(length(checks))

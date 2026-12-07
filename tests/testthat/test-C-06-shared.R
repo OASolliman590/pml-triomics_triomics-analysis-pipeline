@@ -1291,3 +1291,27 @@ testthat::test_that("unrun C-07 controls can declare no split plan while complet
     class = "triomics_error"
   )
 })
+
+testthat::test_that("descriptive paired PCA publishes a D handoff while selection history stays unknown", {
+  fixture <- c06_shared_repeated_fixture("paired")
+  output_root <- tempfile("triomics-exported-pca-")
+  on.exit(unlink(c(fixture$root, output_root), recursive = TRUE), add = TRUE)
+  config <- readLines(fixture$config, warn = FALSE)
+  config <- sub("selection_history: full_unselected", "selection_history: unknown", config, fixed = TRUE)
+  config <- sub("selection_validity: qualified", "selection_validity: descriptive_only", config, fixed = TRUE)
+  writeLines(config, fixture$config)
+
+  run <- c06_shared_cli_run(output_root, config_path = fixture$config, prepare_b = TRUE)
+  testthat::expect_identical(run$status, 0L, info = paste(run$output, collapse = "\n"))
+  result <- jsonlite::read_json(file.path(output_root, "C", "integration-results.json"))
+  testthat::expect_identical(result$representation_id, "delta")
+  fit <- result$integrations[[1L]]
+  testthat::expect_identical(fit$claim_scope, "exploratory_exported_features")
+  testthat::expect_true(all(unlist(fit$source_selection_history) == "unknown"))
+  testthat::expect_null(fit$score_endpoint_bundle)
+  testthat::expect_false(dir.exists(file.path(output_root, "C", "score-endpoints")))
+  testthat::expect_true(file.exists(file.path(output_root, "D", "stage-handoff-provenance.json")))
+  published <- c06_shared_cli_run(output_root, stage = "D", config_path = fixture$config, prepare_b = FALSE)
+  testthat::expect_identical(published$status, 0L, info = paste(published$output, collapse = "\n"))
+  testthat::expect_true(file.exists(file.path(output_root, "registries", "current-D.json")))
+})

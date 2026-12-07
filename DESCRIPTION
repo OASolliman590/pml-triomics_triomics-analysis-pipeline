@@ -5,7 +5,7 @@ Authors@R: person("Triomics", "Maintainers", role = c("aut", "cre"), email = "ma
 Description: Strict configuration and stage-aware orchestration for local multi-omics analysis.
 License: GPL-3
 Encoding: UTF-8
-Depends: R (>= 4.6.0)
+Depends: R (>= 4.3.0)
 Imports:
     digest,
     jsonlite,
@@ -21,10 +21,17 @@ Imports:
 Suggests:
     BiocManager,
     DEqMS (== 1.30.0),
+    ggplot2,
+    ggrepel,
+    graphlayouts,
+    igraph,
     MOFA2 (== 1.22.1),
+    patchwork,
     processx (== 3.9.0),
     ps (== 1.9.3),
+    readxl,
     renv,
     reticulate,
+    scales,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

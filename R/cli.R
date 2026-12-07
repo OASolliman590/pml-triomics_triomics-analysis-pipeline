@@ -1,6 +1,7 @@
 triomics_usage <- function() {
   paste(
     "Usage: triomics --config FILE --stage A|B|C|D|report|all --output DIR [--validate-only]",
+    "       triomics --stage onboard --intake FILE --output DIR",
     "       triomics --help",
     "",
     "Validation-only checks the requested implemented stage and writes a safe validation summary.",
@@ -9,7 +10,7 @@ triomics_usage <- function() {
 }
 
 triomics_parse_cli <- function(args) {
-  options <- list(config = NULL, stage = NULL, output = NULL,
+  options <- list(config = NULL, intake = NULL, stage = NULL, output = NULL,
                   validate_only = FALSE, help = FALSE)
   i <- 1L
   while (i <= length(args)) {
@@ -28,7 +29,7 @@ triomics_parse_cli <- function(args) {
       i <- i + 1L
       next
     }
-    if (!arg %in% c("--config", "--stage", "--output")) {
+    if (!arg %in% c("--config", "--intake", "--stage", "--output")) {
       triomics_abort("A_CLI_ARGUMENT", paste0("Unknown command-line option '", arg, "'."),
                      key = arg, module = "cli", remediation = "Run triomics --help for supported options.")
     }
@@ -36,7 +37,7 @@ triomics_parse_cli <- function(args) {
       triomics_abort("A_CLI_ARGUMENT", paste0("Option '", arg, "' requires a value."),
                      key = arg, module = "cli", remediation = "Provide a value for each CLI option.")
     }
-    name <- switch(arg, `--config` = "config", `--stage` = "stage", `--output` = "output")
+    name <- switch(arg, `--config` = "config", `--intake` = "intake", `--stage` = "stage", `--output` = "output")
     if (!is.null(options[[name]])) {
       triomics_abort("A_CLI_ARGUMENT", paste0("Option '", arg, "' was repeated."),
                      key = arg, module = "cli", remediation = "Provide each CLI option once.")
@@ -1140,6 +1141,9 @@ triomics_c02_block_operations <- function(block) {
       prevalence = preprocessing$filter$prevalence,
       zero_policy = preprocessing$transform$zero_policy,
       zero_value = preprocessing$transform$zero_value,
+      reference_set = preprocessing$transform$reference_set,
+      reference_features = preprocessing$transform$reference_features,
+      log_base = preprocessing$transform$log_base,
       reference = preprocessing$normalisation$reference,
       scope = preprocessing$filter$scope,
       stratum = preprocessing$filter$stratum,
@@ -1159,6 +1163,9 @@ triomics_c02_block_operations <- function(block) {
       prevalence = preprocessing$filter$prevalence,
       zero_policy = preprocessing$transform$zero_policy,
       zero_value = preprocessing$transform$zero_value,
+      reference_set = preprocessing$transform$reference_set,
+      reference_features = preprocessing$transform$reference_features,
+      log_base = preprocessing$transform$log_base,
       reference = preprocessing$normalisation$reference,
       reference_file = preprocessing$normalisation$reference_file,
       scope = preprocessing$filter$scope,
@@ -1180,6 +1187,7 @@ triomics_c02_block_operations <- function(block) {
       zero_policy = preprocessing$transform$zero_policy,
       zero_value = preprocessing$transform$zero_value,
       reference_set = preprocessing$transform$reference_set,
+      reference_features = preprocessing$transform$reference_features,
       log_base = preprocessing$transform$log_base,
       scope = preprocessing$filter$scope,
       metadata_column = preprocessing$normalisation$metadata_column,
@@ -1922,7 +1930,8 @@ triomics_c09_cli_validate_predecessors <- function(declared, inputs) {
 }
 
 triomics_execute_c09_synthetic_stage <- function(config, output) {
-  if (dir.exists(output) && length(list.files(output, all.files = TRUE, no.. = TRUE))) {
+  if (dir.exists(output) &&
+      length(triomics_filter_os_sidecars(list.files(output, all.files = TRUE, no.. = TRUE), root = output))) {
     triomics_c09_abort(
       "A_ARTIFACT_IMMUTABLE",
       "The C-09 synthetic output directory is nonempty; choose a new output directory.",
@@ -2185,7 +2194,8 @@ triomics_c06_cli_input_identity <- function(resolved, ingested, analysis,
 triomics_c08_cli_refuse_existing_d <- function(output) {
   d_root <- file.path(output, "D")
   if (triomics_is_symlink(d_root) || (file.exists(d_root) && !dir.exists(d_root)) ||
-      (dir.exists(d_root) && length(list.files(d_root, all.files = TRUE, no.. = TRUE)))) {
+      (dir.exists(d_root) &&
+       length(triomics_filter_os_sidecars(list.files(d_root, all.files = TRUE, no.. = TRUE), root = d_root)))) {
     triomics_c08_abort(
       "C_EXPORT_ENDPOINT_CONFLICT",
       "The endpoint-only C route cannot schedule B requests into a root with an existing D publication.",
@@ -2290,6 +2300,19 @@ triomics_execute_stage_c <- function(config_path, output) {
   resolved <- triomics_resolve_analysis(study, analysis)
   resolved <- triomics_c06_cli_ingest_lineage(resolved, ingested, config, block_ids)
   source_resolved <- resolved
+  # For a prepared B handoff, C verifies the same A bytes when recording its predecessor.
+  # The integration fit below still builds its own preparation state from the raw study.
+  clr_blocks <- intersect(block_ids, triomics_prepared_clr_block_ids(config))
+  if (length(clr_blocks) && file.exists(file.path(output, "A", "prepared-clr.json"))) {
+    prepared_b <- triomics_read_prepared_clr(output, config, ingested, clr_blocks, config_path)
+    if (!is.null(prepared_b)) {
+      b_study <- study
+      for (block_id in clr_blocks) {
+        b_study$assays[[block_id]] <- prepared_b$blocks[[block_id]]$assay
+      }
+      source_resolved <- triomics_resolve_analysis(b_study, analysis)
+    }
+  }
   if (any(!vapply(requests, function(request) {
     identical(request$evaluation$mode, "nested_cv")
   }, logical(1L))) && identical(representation, "levels")) {
@@ -2380,7 +2403,8 @@ triomics_execute_stage_c <- function(config_path, output) {
     }
     spec$required_views <- block_ids
     spec$task_mode <- request$evaluation$mode
-    result <- if (c08_method) {
+    exported_pca <- triomics_exported_feature_pca(config, analysis, request, ingested, block_ids)
+    result <- if (c08_method && !exported_pca) {
       unit_map <- if (is.null(repeated_composition)) {
         triomics_c08_cli_unit_map(
           resolved, ingested$sample_registry, analysis_unit_map, clinical_view
@@ -2484,7 +2508,8 @@ triomics_execute_stage_c <- function(config_path, output) {
         request_reference = request_reference
       )
     } else {
-      fitted <- triomics_integration_fit_once(resolved, spec)
+      fit_input <- if (exported_pca) integration_resolved else resolved
+      fitted <- triomics_integration_fit_once(fit_input, spec)
       if (!is.null(resolved$preparation_state_hashes)) {
         fitted <- triomics_c06_cli_bind_preparation_lineage(fitted, resolved)
       }
@@ -2503,6 +2528,12 @@ triomics_execute_stage_c <- function(config_path, output) {
       status = "complete",
       result = triomics_c01_result_payload(result$result)
     )
+    if (exported_pca) {
+      item$claim_scope <- "exploratory_exported_features"
+      item$source_selection_history <- stats::setNames(lapply(block_ids, function(id) {
+        resolved$blocks[[id]]$source_selection$selection_history
+      }), block_ids)
+    }
     if (!is.null(result$endpoint_reference)) item$score_endpoint_bundle <- result$endpoint_reference
     if (!is.null(result$request_reference)) item$clinical_score_request <- result$request_reference
     item
@@ -2768,6 +2799,13 @@ triomics_execute_stage_d <- function(config_path, output) {
       evidence, annotation, file.path(root, "D", "resource-cache"),
       config$target_investigation %||% list(), config_path
     )
+    gene_mappings <- routed$routes$gene_reaction$mappings
+    if (length(gene_mappings)) {
+      routed$routes$gene_reaction$string_ppi <- triomics_string_networks(
+        gene_mappings, file.path(root, "D", "resource-cache", "string"),
+        config$execution$network_policy
+      )
+    }
     route_status <- routed$route_status
   } else {
     routed <- triomics_annotate_evidence(evidence, annotation)
@@ -2814,6 +2852,26 @@ triomics_main <- function(args = commandArgs(trailingOnly = TRUE)) {
                      module = "cli", remediation = "Run triomics --help for the stage grammar.")
     }
     triomics_require_stage(options$stage, options$validate_only)
+    if (identical(options$stage, "onboard")) {
+      if (!is.null(options$config)) {
+        triomics_abort("A_CLI_ARGUMENT", "Option --config cannot be used with --stage onboard; use --intake FILE.",
+                       key = "config", module = "cli", stage = "onboard",
+                       remediation = "Provide --intake FILE and --output DIR for --stage onboard.")
+      }
+      if (is.null(options$intake) || is.null(options$output)) {
+        triomics_abort("A_CLI_ARGUMENT", "Options --intake and --output are required for stage onboard.",
+                       key = if (is.null(options$intake)) "intake" else "output",
+                       module = "cli", stage = "onboard",
+                       remediation = "Provide --intake FILE and --output DIR.")
+      }
+      prepare_study_onboarding(options$intake, options$output)
+      return(0L)
+    }
+    if (!is.null(options$intake)) {
+      triomics_abort("A_CLI_ARGUMENT", "Option --intake is only valid with --stage onboard.",
+                     key = "intake", module = "cli", stage = options$stage,
+                     remediation = "Use --config for stages A, B, C, D, and report.")
+    }
     if (is.null(options$config) || is.null(options$output)) {
       triomics_abort("A_CLI_ARGUMENT", "Options --config and --output are required.",
                      key = if (is.null(options$config)) "config" else "output",

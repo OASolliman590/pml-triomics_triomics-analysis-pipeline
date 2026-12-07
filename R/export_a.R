@@ -131,7 +131,7 @@ triomics_export_ensure_profile <- function(profile_id) {
 }
 
 triomics_export_format_number <- function(value) {
-  if (is.na(value)) "NA" else formatC(value, format = "fg", digits = 15)
+  if (is.na(value)) "NA" else trimws(formatC(value, format = "fg", digits = 15))
 }
 
 triomics_export_write_tsv <- function(path, header, rows) {
@@ -288,6 +288,66 @@ triomics_export_matrix <- function(payload) {
   assay
 }
 
+triomics_export_normalize_masks <- function(request, block_ids) {
+  supplied_masks <- request$cell_mask
+  supplied_status <- request$original_mask_status
+  if (!is.null(supplied_masks) && !is.list(supplied_masks)) {
+    triomics_export_abort("A_EXPORT_CAPABILITY", "cell_mask must be a list keyed by block id.", "cell_mask",
+                          "Supply per-block parsed cell_mask tables or file paths.")
+  }
+  if (!is.null(supplied_status) && !is.list(supplied_status) && !is.character(supplied_status)) {
+    triomics_export_abort("A_EXPORT_CAPABILITY", "original_mask_status must be keyed by block id.",
+                          "original_mask_status", "Supply known, partly_known, or unknown per block id.")
+  }
+  parsed <- list()
+  statuses <- list()
+  hashes <- list()
+  any_declared <- FALSE
+  for (block_id in block_ids) {
+    raw_mask <- if (!is.null(supplied_masks) && block_id %in% names(supplied_masks)) supplied_masks[[block_id]] else NULL
+    raw_status <- if (!is.null(supplied_status) && block_id %in% names(supplied_status)) supplied_status[[block_id]] else NULL
+    if (!is.null(raw_mask) || !is.null(raw_status)) any_declared <- TRUE
+    if (is.character(raw_mask)) {
+      if (length(raw_mask) != 1L || is.na(raw_mask) || !nzchar(raw_mask)) {
+        triomics_export_abort("A_EXPORT_CAPABILITY", paste0("Invalid cell_mask path for block '", block_id, "'."),
+                              "cell_mask", "Pass a non-empty file path string or parsed mask list.")
+      }
+      if (!file.exists(raw_mask) || dir.exists(raw_mask) || triomics_is_symlink(raw_mask)) {
+        triomics_abort("A_SOURCE_MISSING", paste0("Missing or unsafe cell_mask file for block '", block_id, "'."),
+                       key = "cell_mask", module = "export_a", stage = "A",
+                       remediation = "Provide an existing regular file for cell_mask.")
+      }
+      parsed[[block_id]] <- triomics_read_cell_mask(raw_mask)
+    } else if (is.list(raw_mask)) {
+      if (!is.character(raw_mask$header) || !is.list(raw_mask$columns)) {
+        triomics_export_abort("A_EXPORT_CAPABILITY",
+                              paste0("Parsed cell_mask for block '", block_id, "' requires header and columns."),
+                              "cell_mask", "Supply header and columns or pass a cell_mask TSV file path.")
+      }
+      parsed[[block_id]] <- raw_mask
+    } else if (!is.null(raw_mask)) {
+      triomics_export_abort("A_EXPORT_CAPABILITY",
+                            paste0("Unsupported cell_mask value for block '", block_id, "'."),
+                            "cell_mask", "Pass a parsed cell_mask list or TSV file path.")
+    } else {
+      parsed[[block_id]] <- NULL
+    }
+    statuses[[block_id]] <- if (!is.null(raw_status)) {
+      as.character(raw_status)[[1L]]
+    } else if (!is.null(parsed[[block_id]])) {
+      "partly_known"
+    } else {
+      "known"
+    }
+    hashes[[block_id]] <- if (is.null(parsed[[block_id]])) {
+      NULL
+    } else {
+      triomics_hash_text(triomics_canonical_json(parsed[[block_id]]))
+    }
+  }
+  list(parsed = parsed, statuses = statuses, hashes = hashes, any_declared = any_declared)
+}
+
 triomics_export_a <- function(request, output, resume = FALSE, interrupt = NULL) {
   if (!is.character(output) || length(output) != 1L || is.na(output) || !nzchar(output)) {
     triomics_export_abort("A_OUTPUT_INVALID", "Export output must be a directory path.", "output",
@@ -425,6 +485,7 @@ triomics_export_a <- function(request, output, resume = FALSE, interrupt = NULL)
   dir.create(state_dir, recursive = TRUE, showWarnings = FALSE)
   dir.create(export_dir, recursive = TRUE, showWarnings = FALSE)
 
+  mask_info <- triomics_export_normalize_masks(request, block_ids)
   config_body <- list(
     study_id = study_id,
     design = design,
@@ -439,6 +500,10 @@ triomics_export_a <- function(request, output, resume = FALSE, interrupt = NULL)
     config_token = config_token,
     display_names = as.list(display_names)
   )
+  if (isTRUE(mask_info$any_declared)) {
+    config_body$cell_mask <- mask_info$hashes
+    config_body$original_mask_status <- mask_info$statuses
+  }
   config_sha <- triomics_hash_text(triomics_canonical_json(config_body))
   simulator_design <- if (identical(design, "independent")) "two_group" else "paired"
   triomics_use_execution_context(seed, study_id)
@@ -661,6 +726,8 @@ triomics_export_a <- function(request, output, resume = FALSE, interrupt = NULL)
       stringsAsFactors = FALSE
     )
     blocks <- lapply(block_ids, function(block_id) {
+      supplied_mask <- mask_info$parsed[[block_id]]
+      mask_status <- mask_info$statuses[[block_id]]
       list(
         block_id = block_id,
         source_id = block_id,
@@ -668,14 +735,14 @@ triomics_export_a <- function(request, output, resume = FALSE, interrupt = NULL)
         id_namespace = "synthetic",
         missing_tokens = c("NA", ""),
         sample_map = NULL,
-        cell_mask = NULL,
+        cell_mask = supplied_mask,
         annotation_route = "none",
         technical_replicate_spec_ref = NULL,
         measurement = list(
           quantity = "intensity",
           scale = "linear",
           units = "synthetic_arbitrary_units",
-          original_mask_status = "known",
+          original_mask_status = mask_status,
           upstream_steps = character()
         )
       )

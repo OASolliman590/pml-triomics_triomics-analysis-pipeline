@@ -674,10 +674,17 @@ triomics_lipid_clr_values <- function(assay, reference_features, log_base, zero_
       "zero_policy"
     )
   }
-  if (!zero_policy %in% c("error", "declared_replacement")) {
-    triomics_lipid_abort("A_CONFIG_OPERATION", "CLR zero policy must be error or declared_replacement.", "zero_policy")
+  if (!zero_policy %in% c("error", "declared_replacement", "training_half_min")) {
+    triomics_lipid_abort("A_CONFIG_OPERATION", "CLR zero policy must be error, declared_replacement, or training_half_min.", "zero_policy")
   }
   replacement <- triomics_lipid_json_number(zero_value)
+  if (identical(zero_policy, "declared_replacement") && (is.null(replacement) || !is.finite(replacement) || replacement <= 0)) {
+    triomics_lipid_abort(
+      "A_SCALE_ZERO",
+      "declared_replacement requires a single positive finite zero_value.",
+      "zero_value"
+    )
+  }
   result <- matrix(as.numeric(assay), nrow = nrow(assay), dimnames = dimnames(assay))
   for (sample_id in colnames(assay)) {
     parts <- as.numeric(assay[reference_features, sample_id])
@@ -692,7 +699,7 @@ triomics_lipid_clr_values <- function(assay, reference_features, log_base, zero_
       triomics_lipid_abort("A_SCALE_NONPOSITIVE", "CLR cannot transform a negative part.", "transform")
     }
     if (any(parts == 0)) {
-      if (!identical(zero_policy, "declared_replacement") || is.null(replacement) || replacement <= 0) {
+      if (!(zero_policy %in% c("declared_replacement", "training_half_min")) || is.null(replacement) || replacement <= 0) {
         triomics_lipid_abort(
           "A_SCALE_ZERO",
           "CLR found a zero without a declared positive replacement. No pseudocount is invented.",

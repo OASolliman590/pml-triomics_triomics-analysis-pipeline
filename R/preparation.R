@@ -209,13 +209,250 @@ triomics_shared_transform_log2 <- function(se, params) {
   triomics_record_operation(se, params$operation, "linear", "log2")
 }
 
+triomics_shared_clr_scale <- function(log_base) {
+  if (!is.numeric(log_base) || length(log_base) != 1L || is.na(log_base) || !is.finite(log_base) || log_base <= 1) {
+    triomics_abort(
+      "A_CONFIG_OPERATION", "CLR requires a numeric log_base greater than 1 (2 or e).",
+      key = "log_base", module = "preparation", stage = "A",
+      remediation = "Declare log_base = 2 (clr_log2) or log_base = exp(1) (clr_ln)."
+    )
+  }
+  if (abs(log_base - 2) < 1e-8) return("clr_log2")
+  if (abs(log_base - exp(1)) < 1e-8) return("clr_ln")
+  triomics_abort(
+    "A_CONFIG_METHOD", "CLR output scale must be clr_log2 or clr_ln.",
+    key = "log_base", module = "preparation", stage = "A",
+    remediation = "Set log_base to 2 or exp(1)."
+  )
+}
+
+triomics_shared_training_half_min <- function(analysis, mask, training, key = "zero_policy", module = "preparation") {
+  if (!is.character(training) || !length(training) || any(!training %in% colnames(analysis))) {
+    triomics_abort(
+      "A_STATE_PARTIAL", "training_half_min requires declared training unit identifiers present in the block.",
+      key = "training_unit_ids", module = module, stage = "A",
+      remediation = "Fit zero replacement on declared training samples only."
+    )
+  }
+  sub_val <- analysis[, training, drop = FALSE]
+  sub_mask <- mask[, training, drop = FALSE]
+  pos_obs <- sub_mask == "known_observed" & is.finite(sub_val) & sub_val > 0
+  if (!any(pos_obs)) {
+    triomics_abort(
+      "A_SCALE_ZERO", "training_half_min found no positive original observations in training samples.",
+      key = key, module = module, stage = "A",
+      remediation = "Ensure training samples have positive observed values or declare zero_value explicitly."
+    )
+  }
+  0.5 * min(sub_val[pos_obs])
+}
+
+triomics_shared_transform_clr <- function(se, params) {
+  scale <- triomics_meta(se)$scale
+  if (scale %in% c("log2", "clr_log2", "clr_ln")) {
+    triomics_abort(
+      "A_SCALE_DOUBLE_LOG", "CLR cannot transform data that are already on a log2 or CLR scale.",
+      key = "transform", module = "preparation", stage = "A",
+      remediation = "Apply CLR once on positive linear abundances."
+    )
+  }
+  if (!identical(scale, "linear")) {
+    triomics_abort(
+      "A_SCALE_INPUT", "CLR requires positive linear abundances.",
+      key = "transform", module = "preparation", stage = "A",
+      remediation = "Declare scale linear before applying CLR."
+    )
+  }
+  operation <- params$operation
+  output_scale <- triomics_shared_clr_scale(operation$log_base)
+  log_base <- unname(as.numeric(operation$log_base))
+  zero_policy <- operation$zero_policy
+  if (!is.character(zero_policy) || length(zero_policy) != 1L || is.na(zero_policy) ||
+      !zero_policy %in% c("error", "declared_replacement", "training_half_min")) {
+    triomics_abort(
+      "A_CONFIG_OPERATION", "CLR requires an explicit zero_policy (error, declared_replacement, or training_half_min).",
+      key = "zero_policy", module = "preparation", stage = "A",
+      remediation = "Set transform zero_policy explicitly."
+    )
+  }
+
+  analysis <- SummarizedExperiment::assay(se, "analysis")
+  storage.mode(analysis) <- "double"
+  mask <- matrix(as.character(SummarizedExperiment::assay(se, "original_mask")),
+                 nrow = nrow(analysis), dimnames = dimnames(analysis))
+  finite <- is.finite(analysis)
+  if (any(analysis[finite] < 0)) {
+    triomics_abort(
+      "A_SCALE_NONPOSITIVE", "CLR cannot transform negative values.",
+      key = "transform", module = "preparation", stage = "A",
+      remediation = "Remove or resolve negative values before CLR."
+    )
+  }
+
+  learned_clr <- if (is.list(params$fitted_state) && is.list(params$fitted_state$learned_parameters)) {
+    params$fitted_state$learned_parameters$clr
+  } else NULL
+
+  if (identical(params$mode, "apply")) {
+    if (!is.list(learned_clr) || !length(learned_clr$reference_features)) {
+      triomics_abort(
+        "A_STATE_PARTIAL", "CLR fit state is missing frozen reference features.",
+        key = "learned_parameters", module = "preparation", stage = "A",
+        remediation = "Apply the frozen CLR fit state without refitting."
+      )
+    }
+    reference_features <- as.character(unlist(learned_clr$reference_features, use.names = FALSE))
+    ref_hash <- triomics_hash_text(triomics_canonical_json(as.list(reference_features)))
+    if (!identical(as.character(learned_clr$reference_hash), ref_hash) ||
+        !all(reference_features %in% rownames(analysis)) || length(reference_features) < 2L) {
+      triomics_abort(
+        "A_STATE_STALE", "Apply features or reference hash disagree with frozen CLR fit state.",
+        key = "reference_set", module = "preparation", stage = "A",
+        remediation = "Supply all frozen CLR reference features on apply."
+      )
+    }
+    if (!identical(as.character(learned_clr$output_scale), output_scale) ||
+        !identical(as.character(learned_clr$zero_policy), zero_policy)) {
+      triomics_abort(
+        "A_STATE_STALE", "CLR configuration changed between fit and apply.",
+        key = "transform", module = "preparation", stage = "A",
+        remediation = "Keep log_base and zero_policy unchanged on apply."
+      )
+    }
+  } else {
+    declared_refs <- operation$reference_features
+    if (is.null(declared_refs) || !length(declared_refs)) {
+      ref_set <- operation$reference_set
+      if (!is.null(ref_set) && (!is.character(ref_set) || length(ref_set) != 1L || is.na(ref_set) ||
+          (nzchar(ref_set) && !identical(ref_set, "all_retained")))) {
+        triomics_abort(
+          "A_CONFIG_OPERATION", "CLR without explicit reference_features supports only reference_set = 'all_retained'.",
+          key = "reference_set", module = "preparation", stage = "A",
+          remediation = "Set reference_set to 'all_retained' or declare reference_features explicitly."
+        )
+      }
+      reference_features <- rownames(analysis)
+    } else {
+      reference_features <- as.character(unlist(declared_refs, use.names = FALSE))
+    }
+    if (length(reference_features) < 2L || anyNA(reference_features) ||
+        anyDuplicated(reference_features) || any(!reference_features %in% rownames(analysis))) {
+      triomics_abort(
+        "A_CONFIG_OPERATION", "CLR requires at least two unique retained reference features.",
+        key = "reference_set", module = "preparation", stage = "A",
+        remediation = "Retain at least two features or name valid reference features."
+      )
+    }
+    ref_hash <- triomics_hash_text(triomics_canonical_json(as.list(reference_features)))
+  }
+
+  zero_val <- NULL
+  if (identical(zero_policy, "error")) {
+    if (any(finite & analysis == 0)) {
+      triomics_abort(
+        "A_SCALE_ZERO", "CLR encountered zero values under zero_policy = 'error'.",
+        key = "zero_policy", module = "preparation", stage = "A",
+        remediation = "Declare a positive zero replacement policy or remove zeros."
+      )
+    }
+  } else if (identical(zero_policy, "declared_replacement")) {
+    zv <- operation$zero_value
+    if (!is.numeric(zv) || length(zv) != 1L || is.na(zv) || !is.finite(zv) || zv <= 0) {
+      triomics_abort(
+        "A_SCALE_ZERO", "declared_replacement requires a single positive finite zero_value.",
+        key = "zero_value", module = "preparation", stage = "A",
+        remediation = "Set zero_value to a positive number."
+      )
+    }
+    zero_val <- unname(as.numeric(zv))
+    if (identical(params$mode, "apply") && !isTRUE(all.equal(as.numeric(learned_clr$zero_value), zero_val, tolerance = 1e-12))) {
+      triomics_abort(
+        "A_STATE_STALE", "Apply changed the declared CLR zero replacement value.",
+        key = "zero_value", module = "preparation", stage = "A",
+        remediation = "Keep zero_value identical between fit and apply."
+      )
+    }
+  } else if (identical(zero_policy, "training_half_min")) {
+    if (identical(params$mode, "apply")) {
+      zv <- if (is.list(learned_clr)) suppressWarnings(as.numeric(learned_clr$zero_value)) else NA_real_
+      if (length(zv) != 1L || !is.finite(zv) || zv <= 0) {
+        triomics_abort(
+          "A_STATE_PARTIAL", "CLR apply state is missing frozen training_half_min zero_value.",
+          key = "learned_parameters", module = "preparation", stage = "A",
+          remediation = "Fit training_half_min before applying to held-out samples."
+        )
+      }
+      zero_val <- zv
+    } else {
+      zero_val <- triomics_shared_training_half_min(analysis, mask, params$training_unit_ids, key = "zero_policy")
+    }
+  }
+
+  work <- analysis
+  if (!is.null(zero_val)) {
+    zeros <- is.finite(work) & work == 0
+    if (any(zeros)) work[zeros] <- zero_val
+  }
+  out <- matrix(NA_real_, nrow = nrow(work), ncol = ncol(work), dimnames = dimnames(work))
+  ref_idx <- match(reference_features, rownames(work))
+  for (j in seq_len(ncol(work))) {
+    col_vals <- work[, j]
+    ref_vals <- col_vals[ref_idx]
+    valid_ref <- is.finite(ref_vals) & ref_vals > 0
+    if (!any(valid_ref)) {
+      triomics_abort(
+        "A_SCALE_ALL_MISSING",
+        paste0("Sample '", colnames(work)[[j]], "' has no positive reference values for CLR."),
+        key = "transform", module = "preparation", stage = "A",
+        remediation = "Ensure each sample has valid reference observations before CLR."
+      )
+    }
+    gm_log <- mean(log(ref_vals[valid_ref], base = log_base))
+    valid_col <- is.finite(col_vals) & col_vals > 0
+    out[valid_col, j] <- log(col_vals[valid_col], base = log_base) - gm_log
+  }
+
+  SummarizedExperiment::assay(se, "analysis") <- out
+  row_data <- SummarizedExperiment::rowData(se)
+  if ("scale" %in% names(row_data)) {
+    row_data$scale <- rep(output_scale, nrow(row_data))
+  }
+  row_data$estimand <- rep("clr_log_ratio", nrow(row_data))
+  SummarizedExperiment::rowData(se) <- row_data
+
+  if (!identical(params$mode, "apply")) {
+    se <- triomics_merge_learned(se, list(clr = list(
+      estimand = "clr_log_ratio",
+      output_scale = output_scale,
+      log_base = log_base,
+      zero_policy = zero_policy,
+      zero_value = zero_val,
+      reference_set = as.character(operation$reference_set %||% "all_retained"),
+      reference_hash = ref_hash,
+      reference_features = as.list(reference_features)
+    )))
+  }
+  triomics_record_operation(se, operation, "linear", output_scale)
+}
+
 triomics_shared_transform <- function(se, params) {
   method <- params$operation$method
   if (identical(method, "none")) {
     scale <- triomics_meta(se)$scale
     return(triomics_record_operation(se, params$operation, scale, scale))
   }
-  if (identical(method, "log2")) return(triomics_shared_transform_log2(se, params))
+  if (identical(method, "log2")) {
+    scale <- triomics_meta(se)$scale
+    if (scale %in% c("clr_log2", "clr_ln")) {
+      triomics_abort(
+        "A_SCALE_DOUBLE_LOG", "log2 cannot be applied after CLR log-ratio transformation.",
+        key = "transform", module = "preparation", stage = "A",
+        remediation = "Use CLR alone or log2 alone, never both."
+      )
+    }
+    return(triomics_shared_transform_log2(se, params))
+  }
+  if (identical(method, "clr")) return(triomics_shared_transform_clr(se, params))
   triomics_abort("A_CONFIG_METHOD", paste0("Shared profiles have no transform method '", method, "'."),
                  key = "transform", module = "preparation", stage = "A",
                  remediation = "Register a profile function for methods that are not shared.")

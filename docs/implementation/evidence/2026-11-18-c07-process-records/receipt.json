@@ -1,0 +1,60 @@
+{
+  "commit": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+  "worker_commit": "0a9bb808fc54b66a8d777edfd81d3b9c909ce3c5",
+  "archive_sha256": "dce3ae802f01394a0a4235e572cf6a7db692d9bab8dea228cf4e3e6ce65a487c",
+  "product_hashes": {
+    "inst/qualification/run-c07-qualification.R": "778441937fc15637b13b5a08d9c2cce1b1544a54cdf72d076d46477290eb4070",
+    "tests/testthat/test-RDY-002-c07-qualification.R": "abf3410a644bf79db16a4687a40500af8aecdb02a6e73325977c313e6d211a15"
+  },
+  "gates": {
+    "source": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0,
+      "elapsed_seconds": 210.677,
+      "exit_code": 0,
+      "counts_sha256": "0f5940e31a7bca48c54b5b5b61de512334b4a731b051038d5ceb2c06d2955607",
+      "command_record_sha256": "9b408bf6bdce04bc1b2ced3c980ad08437d478648265245147938f6618a886ec",
+      "namespace_record_sha256": "2e99cfc864175f6c8e1179c27130e12aa26183e7e228b4a0596c0ca409dcee89"
+    },
+    "installed": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0,
+      "elapsed_seconds": 135.764,
+      "exit_code": 0,
+      "counts_sha256": "0a598448e41527b53389386316c5a826039ce028f7ce460cf71845fb7eee9f8c",
+      "command_record_sha256": "0ba9d3201576f9115845e8ccb8cd320060488b37792ead182219724f9c855b42",
+      "namespace_record_sha256": "5c4820812f2398726718858ad9eb7489d5f771e3d80a0871dc5421d8b7ce734e"
+    }
+  },
+  "scientific_fits": 0,
+  "package_check_attempts": 0,
+  "witness": {
+    "exit_code": 0,
+    "product_cleanup_calls": 1,
+    "final_saved_identity": "absent",
+    "remaining_group_members": 0,
+    "external_cleanup_needed": false,
+    "sha256": "4bc8f5d8e71eba980878603b5384673c61cca69e311585f350ad317e696ff2ac"
+  },
+  "audit": {
+    "commit": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+    "verdict": "pass",
+    "reviewer": "/root/c07_probe_publication_astra",
+    "requested_model": "gpt-6.2-astra",
+    "requested_effort": "low",
+    "blocking_findings": [],
+    "summary": "Fresh read-only Astra verified the archive, runner, tests and receipts. It confirmed atomic publication of all four participating handoffs, scoped approval for integrating the runner and tests, and closure of the RDY-002 source software blocker. The unwind check exercises an R exception on this host. It supplies no evidence about scientific recovery or hardware failure."
+  },
+  "status": "software_blocker_cleared",
+  "scientific_qualification": "four scenarios pending"
+}

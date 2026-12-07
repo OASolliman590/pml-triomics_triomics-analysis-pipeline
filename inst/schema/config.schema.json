@@ -377,7 +377,8 @@
         "zero_policy": {
           "enum": [
             "error",
-            "declared_replacement"
+            "declared_replacement",
+            "training_half_min"
           ]
         },
         "zero_value": {
@@ -669,6 +670,13 @@
             "string",
             "null"
           ]
+        },
+        "cell_mask": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
         },
         "missing_tokens": {
           "type": "array",

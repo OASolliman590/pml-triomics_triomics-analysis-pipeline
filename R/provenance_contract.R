@@ -1,5 +1,58 @@
 .triomics_provenance_runtime <- new.env(parent = emptyenv())
 
+triomics_unescape_git_cpath <- function(entry) {
+  if (!startsWith(entry, "\"") || !endsWith(entry, "\"") || nchar(entry) < 2L) {
+    return(entry)
+  }
+  inner <- substr(entry, 2L, nchar(entry) - 1L)
+  chars <- strsplit(inner, "", fixed = TRUE)[[1L]]
+  bytes <- raw()
+  i <- 1L
+  n <- length(chars)
+  while (i <= n) {
+    ch <- chars[[i]]
+    if (identical(ch, "\\") && i < n) {
+      nxt <- chars[[i + 1L]]
+      if (nxt %in% c("0", "1", "2", "3", "4", "5", "6", "7") &&
+          i + 3L <= n && all(chars[c(i + 2L, i + 3L)] %in% as.character(0:7))) {
+        oct_val <- strtoi(paste(chars[(i + 1L):(i + 3L)], collapse = ""), base = 8L)
+        bytes <- c(bytes, as.raw(oct_val))
+        i <- i + 4L
+        next
+      }
+      mapped <- switch(nxt,
+        `a` = "\a", `b` = "\b", `f` = "\f", `n` = "\n",
+        `r` = "\r", `t` = "\t", `v` = "\v", `\\` = "\\", `"` = "\"",
+        nxt
+      )
+      bytes <- c(bytes, charToRaw(enc2utf8(mapped)))
+      i <- i + 2L
+      next
+    }
+    bytes <- c(bytes, charToRaw(enc2utf8(ch)))
+    i <- i + 1L
+  }
+  rawToChar(bytes)
+}
+
+triomics_is_os_sidecar <- function(paths) {
+  if (is.null(paths) || !length(paths)) return(logical(0L))
+  values <- as.character(paths)
+  base <- ifelse(is.na(values), "", basename(values))
+  grepl("^(?:\\._|\\.DS_Store$)", base, perl = TRUE)
+}
+
+triomics_filter_os_sidecars <- function(paths, root = NULL) {
+  if (is.null(paths) || !length(paths)) return(character(0L))
+  values <- as.character(paths)
+  keep <- vapply(values, function(path) {
+    if (is.na(path) || !triomics_is_os_sidecar(path)) return(TRUE)
+    full <- if (is.null(root)) path else file.path(root, path)
+    triomics_is_symlink(full) || dir.exists(full)
+  }, logical(1L))
+  values[keep]
+}
+
 triomics_source_root_valid <- function(root) {
   if (!is.character(root) || length(root) != 1L || is.na(root) || !dir.exists(root)) return(FALSE)
   description <- file.path(root, "DESCRIPTION")
@@ -35,8 +88,18 @@ triomics_source_git_revision <- function(root) {
                               error = function(error) "")
   if (!identical(repository_root, root)) return("unavailable")
   status <- run_git(c("status", "--porcelain", "--untracked-files=all"))
-  if (length(status) != 0L || (!is.null(attr(status, "status")) &&
-      !identical(as.integer(attr(status, "status")), 0L))) return("unavailable")
+  if (!is.null(attr(status, "status")) && !identical(as.integer(attr(status, "status")), 0L)) return("unavailable")
+  if (length(status)) {
+    status <- status[nzchar(trimws(status))]
+    ignorable_sidecar <- vapply(status, function(line) {
+      if (!startsWith(line, "?? ")) return(FALSE)
+      entry <- triomics_unescape_git_cpath(sub("^...", "", line))
+      full_entry <- file.path(root, entry)
+      triomics_is_os_sidecar(entry) && !triomics_is_symlink(full_entry) && !dir.exists(full_entry)
+    }, logical(1L))
+    status <- status[!ignorable_sidecar]
+  }
+  if (length(status) != 0L) return("unavailable")
   revision <- run_git(c("rev-parse", "--verify", "HEAD^{commit}"))
   if (length(revision) == 1L && grepl("^(?:[0-9a-f]{40}|[0-9a-f]{64})$", revision) &&
       (is.null(attr(revision, "status")) || identical(as.integer(attr(revision, "status")), 0L))) {
@@ -93,7 +156,8 @@ triomics_source_identity_context <- function() {
   script_arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (source_entrypoint && length(script_arg) == 1L) {
     script_path <- tryCatch(
-      normalizePath(sub("^--file=", "", script_arg[[1L]]), winslash = "/", mustWork = TRUE),
+      normalizePath(gsub("~+~", " ", sub("^--file=", "", script_arg[[1L]]), fixed = TRUE),
+                    winslash = "/", mustWork = TRUE),
       error = function(error) ""
     )
     if (nzchar(script_path)) {

@@ -715,8 +715,15 @@ triomics_report_verify_bundle <- function(bundle, config) {
     triomics_report_abort("D_REPORT_SOURCE_INVALID", "B, C, and D analysis identities or payload shapes differ.",
                           "analysis")
   }
+  qc_optional <- triomics_report_optional_artifact(
+    root, file.path("A", "qc-summary.json"),
+    "advisory_pre_model_qc", "advisory-qc-summary",
+    config$study_id, config$config_sha256, NULL
+  )
   list(root = root, config = config, payloads = payloads, envelopes = envelopes,
-       d_generation = d_generation, d = d, artifacts = bundle$artifacts)
+       d_generation = d_generation, d = d, artifacts = bundle$artifacts,
+       qc_summary_artifact = qc_optional,
+       qc_summary = if (is.null(qc_optional)) NULL else qc_optional$payload)
 }
 
 triomics_report_text <- function(record, key, default = "") {
@@ -1113,6 +1120,84 @@ triomics_report_clinical_rows <- function(payload) {
   result[, columns, drop = FALSE]
 }
 
+triomics_report_exported_feature_scope_active <- function(payload) {
+  integrations <- payload$integrations %||% list()
+  is.list(integrations) && any(vapply(integrations, function(integration) {
+    is.list(integration) && identical(integration$claim_scope, "exploratory_exported_features")
+  }, logical(1)))
+}
+
+triomics_report_exported_feature_scope_policy <- function(payload, block_results) {
+  active <- triomics_report_exported_feature_scope_active(payload)
+  notice <- if (active) paste(
+    "Exploratory PCA describes the exported features and participants only. Source-selection history is",
+    "recorded by block; at least one history is unknown. B inference gates remain authoritative.",
+    "This report withholds inferential statistics and p/q values and does not support significance claims,",
+    "validated nominations, enrichment, or prediction."
+  ) else ""
+  if (!active) return(list(active = FALSE, notice = notice, block_results = block_results))
+  if (!is.data.frame(block_results)) {
+    triomics_report_abort("D_REPORT_SOURCE_INVALID", "B results are not a reportable table.", "B.results")
+  }
+
+  withheld <- intersect(c(
+    "statistic", "statistic_name", "ordinary_df", "effective_test_df", "p", "q",
+    "p_value", "q_value", "p.value", "q.value"
+  ), names(block_results))
+  for (column in withheld) {
+    value <- block_results[[column]]
+    if (is.numeric(value) || is.integer(value)) {
+      block_results[[column]] <- rep(NA_real_, nrow(block_results))
+    } else {
+      block_results[[column]] <- rep(NA_character_, nrow(block_results))
+    }
+  }
+  if ("inferential_status" %in% names(block_results)) {
+    block_results$inferential_status <- rep("withheld_exploratory_scope", nrow(block_results))
+  }
+  list(active = TRUE, notice = notice, block_results = block_results)
+}
+
+triomics_report_source_selection_history <- function(integration, config, claim_scope) {
+  if (!identical(claim_scope, "exploratory_exported_features")) return("not_reported")
+  history <- integration$source_selection_history
+  if (!is.list(history) || is.null(names(history)) || !length(history) ||
+      any(!nzchar(names(history))) || anyDuplicated(names(history))) {
+    triomics_report_abort(
+      "D_REPORT_SOURCE_INVALID", "Exported-feature scope needs block-keyed source selection history.",
+      "C.integrations.source_selection_history"
+    )
+  }
+  configured_blocks <- tryCatch(
+    as.character(unlist(config$config$analyses[[1L]]$block_ids, use.names = FALSE)),
+    error = function(error) character()
+  )
+  if (length(configured_blocks) && !identical(names(history), configured_blocks)) {
+    triomics_report_abort(
+      "D_REPORT_SOURCE_INVALID", "Exported-feature history does not match the configured block order.",
+      "C.integrations.source_selection_history"
+    )
+  }
+  values <- vapply(seq_along(history), function(index) {
+    value <- history[[index]]
+    allowed <- c("full_unselected", "prespecified_panel", "unknown")
+    if (!is.character(value) || length(value) != 1L || is.na(value) || !value %in% allowed) {
+      triomics_report_abort(
+        "D_REPORT_SOURCE_INVALID", "Exported-feature history contains an unsupported selection status.",
+        paste0("C.integrations.source_selection_history.", names(history)[[index]])
+      )
+    }
+    value
+  }, character(1))
+  if (!any(values == "unknown")) {
+    triomics_report_abort(
+      "D_REPORT_SOURCE_INVALID", "Exported-feature scope requires at least one unknown block history.",
+      "C.integrations.source_selection_history"
+    )
+  }
+  paste(paste(names(history), values, sep = "="), collapse = "; ")
+}
+
 triomics_report_integration_rows <- function(payload, config, d = list(), c_payload_sha256 = "") {
   integrations <- payload$integrations %||% list()
   if (!is.list(integrations)) {
@@ -1139,6 +1224,8 @@ triomics_report_integration_rows <- function(payload, config, d = list(), c_payl
       evidence, "status",
       if (!is.null(integration$result)) execution_status else "unavailable"
     )
+    claim_scope <- triomics_report_identifier(integration, "claim_scope", "not_reported")
+    selection_history <- triomics_report_source_selection_history(integration, config, claim_scope)
     comparisons <- d$inherited_evidence$integration_comparisons %||% d$integration_comparisons %||% list()
     comparison_status <- as.character(comparisons$status %||% comparisons$comparisons$status %||% "unavailable")
     pairs <- comparisons$pairs %||% comparisons$comparisons$pairs %||% list()
@@ -1147,6 +1234,8 @@ triomics_report_integration_rows <- function(payload, config, d = list(), c_payl
     list(
       integration_id = integration_id,
       method = triomics_report_identifier(integration, "method", "not_reported"),
+      claim_scope = claim_scope,
+      source_selection_history = selection_history,
       status = single_fit_status,
       execution_status = execution_status,
       evaluation_status = triomics_report_evaluation_status(integration$evaluation),
@@ -1184,8 +1273,8 @@ triomics_report_integration_rows <- function(payload, config, d = list(), c_payl
   })
   if (!length(records)) {
     return(triomics_report_empty_frame(
-      c("integration_id", "method", "status", "execution_status", "evaluation_status",
-        "evaluation_source_path", "evaluation_source_sha256", "single_fit_status",
+      c("integration_id", "method", "claim_scope", "source_selection_history", "status",
+        "execution_status", "evaluation_status", "evaluation_source_path", "evaluation_source_sha256", "single_fit_status",
         "single_fit_reason_code", "required", "eligibility_status",
         "training_unit_count", "maximum_centered_rank", "numerical_rank", "requested_components",
         "rank_disposition", "preparation_context_id", "representation_id", "selection_rule",
@@ -1691,6 +1780,8 @@ triomics_report_sections <- function(config, loaded, results, clinical, integrat
                     reason_code = if (config$clinical_enabled) "D_REPORT_CLINICAL_SECTION_NOT_IMPLEMENTED" else "",
                     tables = list())
   )
+  qc_summary <- if (is.list(loaded)) loaded$qc_summary else NULL
+  qc_available <- is.list(qc_summary) && is.list(qc_summary$blocks) && length(qc_summary$blocks) > 0L
   required_sections <- list(
     triomics_report_section("run_config_environment", "complete", TRUE),
     triomics_report_section("A", stage_statuses$A, TRUE),
@@ -1701,8 +1792,9 @@ triomics_report_sections <- function(config, loaded, results, clinical, integrat
     triomics_report_section("source_sample_feature_flow",
                             flow_status, TRUE,
                             if (flow_status == "complete") "" else "D_REPORT_ASSAY_DIMENSIONS_ABSENT"),
-    triomics_report_section("assay_qc_preparation", "unavailable", FALSE,
-                            "D_REPORT_QC_EXPORT_ABSENT"),
+    triomics_report_section("assay_qc_preparation",
+                            if (qc_available) "complete" else "unavailable", FALSE,
+                            if (qc_available) "" else "D_REPORT_QC_EXPORT_ABSENT"),
     triomics_report_section("estimands_contrasts",
                             if (length(config$analysis$contrasts)) "complete" else "unavailable", TRUE,
                             if (length(config$analysis$contrasts)) "" else "D_REPORT_ESTIMANDS_ABSENT"),
@@ -1866,6 +1958,8 @@ triomics_report_runtime <- function(quarto_path) {
 triomics_report_project <- function(loaded, config, quarto_version) {
   assay_summary <- triomics_report_assay_summary(loaded$payloads$a, config)
   results <- triomics_report_rows(loaded$payloads$b, config$blocks)
+  scope_policy <- triomics_report_exported_feature_scope_policy(loaded$payloads$c, results)
+  results <- scope_policy$block_results
   clinical <- if (is.null(loaded$payloads$clinical)) {
     triomics_report_clinical_rows(list(results = list()))
   } else triomics_report_clinical_rows(loaded$payloads$clinical)
@@ -1930,6 +2024,7 @@ triomics_report_project <- function(loaded, config, quarto_version) {
     report_status = report_status,
     audience = config$audience,
     audience_notice = notice,
+    exploratory_scope_notice = scope_policy$notice,
     config_sha256 = config$config_sha256,
     stage_statuses = status$stage_statuses,
     sections = status$sections,
@@ -1950,7 +2045,8 @@ triomics_report_project <- function(loaded, config, quarto_version) {
     unavailable_work = unique(unavailable),
     limitations = c("No model is refitted by the report renderer.",
                     "D evidence is descriptive or unavailable where its producer status says so.",
-                    "No missing binding, clinical, pathway, or integration evidence is biological absence."),
+                    "No missing binding, clinical, pathway, or integration evidence is biological absence.",
+                    if (scope_policy$active) scope_policy$notice else character()),
     reproducible_commands = commands,
     lineage = lineage,
     environment = quarto_version
@@ -1990,6 +2086,62 @@ triomics_report_html_table <- function(frame, columns = names(frame)) {
          "</tr></thead><tbody>", paste(rows, collapse = ""), "</tbody></table></div>")
 }
 
+triomics_report_cap_table_rows <- function(frame, group_cols = c("block_id", "claim_id"), limit = 50L) {
+  if (!is.data.frame(frame) || !nrow(frame)) {
+    return(list(display = frame, total_rows = 0L, shown_rows = 0L, truncated = FALSE, limit = as.integer(limit)))
+  }
+  total <- nrow(frame)
+  limit <- as.integer(limit)
+  q_ord <- if ("q" %in% names(frame)) ifelse(is.finite(frame$q), frame$q, Inf) else rep(Inf, total)
+  p_ord <- if ("p" %in% names(frame)) ifelse(is.finite(frame$p), frame$p, Inf) else rep(Inf, total)
+  score_ord <- if ("effect" %in% names(frame)) {
+    ifelse(is.finite(frame$effect), -abs(frame$effect), Inf)
+  } else if ("overlap_k" %in% names(frame)) {
+    ifelse(is.finite(frame$overlap_k), -frame$overlap_k, Inf)
+  } else {
+    rep(Inf, total)
+  }
+  valid_groups <- group_cols[group_cols %in% names(frame)]
+  if (!length(valid_groups)) {
+    ord <- order(q_ord, p_ord, score_ord, seq_len(total))
+    keep <- utils::head(ord, limit)
+  } else {
+    keys <- do.call(paste, c(lapply(valid_groups, function(col) as.character(frame[[col]])), list(sep = "\r")))
+    keep <- unlist(lapply(unique(keys), function(key) {
+      idx <- which(keys == key)
+      ord <- order(q_ord[idx], p_ord[idx], score_ord[idx], idx)
+      idx[utils::head(ord, limit)]
+    }), use.names = FALSE)
+  }
+  display <- frame[keep, , drop = FALSE]
+  rownames(display) <- NULL
+  list(
+    display = display,
+    total_rows = as.integer(total),
+    shown_rows = as.integer(nrow(display)),
+    truncated = nrow(display) < total,
+    limit = limit
+  )
+}
+
+triomics_report_table_note_html <- function(capped, label, file_refs, rank_desc = "q, p, and |effect|",
+                                            extra_note = "") {
+  if (!capped$total_rows) return("")
+  if (isTRUE(capped$truncated)) {
+    paste0(
+      "<p class=\"table-note\">Showing top ", capped$shown_rows, " of ", capped$total_rows,
+      " exported ", label, " rows (up to ", capped$limit,
+      " per block and claim, ordered by ", rank_desc, "). Complete rows are exported in ",
+      file_refs, extra_note, ".</p>"
+    )
+  } else {
+    paste0(
+      "<p class=\"table-note\">Showing all ", capped$total_rows, " exported ", label,
+      " rows. Complete exports are written in ", file_refs, extra_note, ".</p>"
+    )
+  }
+}
+
 triomics_report_render_content <- function(data, plot_html) {
   section_table <- triomics_report_section_frame(data$sections)
   flow <- data$source_flow$blocks
@@ -2027,33 +2179,67 @@ triomics_report_render_content <- function(data, plot_html) {
                       "count_prior_metadata_sha256", "count_prior_status", "preparation_context_id",
                       "representation_id", "source_hash", "model_hash", "representation_hash",
                       "contrast_hash", "result_id")
+  lineage_audit_columns <- c("family_member_hash", "count_prior_metadata_sha256",
+                             "source_hash", "model_hash", "representation_hash",
+                             "contrast_hash", "result_id")
+  synthesis_result_columns <- setdiff(result_columns, lineage_audit_columns)
+  lineage_columns <- intersect(
+    c("block_id", "feature_key", "claim_id", "contrast_id", "family_id", lineage_audit_columns),
+    names(data$block_results)
+  )
+  capped_results <- triomics_report_cap_table_rows(data$block_results, c("block_id", "claim_id"), limit = 50L)
+  capped_enrichment <- triomics_report_cap_table_rows(data$enrichment, c("block_id", "claim_id"), limit = 50L)
+  results_note_html <- triomics_report_table_note_html(
+    capped_results, "per-block result",
+    paste0("<code>results.tsv</code> (", ncol(data$block_results), "-column full table) and <code>report_data.json</code>"),
+    rank_desc = "q, p, and |effect|",
+    extra_note = "; SHA-256 lineage columns are in the Audit Appendix"
+  )
+  enrichment_note_html <- triomics_report_table_note_html(
+    capped_enrichment, "enrichment",
+    "<code>enrichment.tsv</code> and <code>report_data.json</code>",
+    rank_desc = "q, p, and overlap_k"
+  )
   clinical_columns <- names(data$clinical_results)
   integration_columns <- names(data$integrations)
   route_columns <- names(data$routes)
   conditional_columns <- names(data$conditional_capabilities)
   target_columns <- names(data$target)
+  exploratory_scope <- as.character(data$exploratory_scope_notice %||% "")
+  exploratory_scope_html <- if (length(exploratory_scope) && nzchar(exploratory_scope[[1L]])) {
+    paste0("<section class=\"exploratory-scope\"><h2>Exploratory exported-feature scope</h2><p>",
+           triomics_report_html_escape(exploratory_scope[[1L]]), "</p></section>")
+  } else ""
+  lineage_table_html <- if (length(lineage_columns)) {
+    triomics_report_html_table(capped_results$display, lineage_columns)
+  } else "<p>No typed provenance rows are available for this section.</p>"
   paste0(
     "<h1>triomics analysis report</h1><p class=\"audience-notice\">",
     triomics_report_html_escape(data$audience_notice), "</p>",
-    "<section><h2>Run, configuration, and environment</h2><p>Configuration SHA-256 <code>",
-    triomics_report_html_escape(data$config_sha256), "</code></p>",
-    triomics_report_html_table(stage),
-    "<p>R ", triomics_report_html_escape(data$environment$R), "; triomics ",
-    triomics_report_html_escape(data$environment$package), "; Quarto ",
-    triomics_report_html_escape(data$environment$quarto), "; platform ",
-    triomics_report_html_escape(data$environment$platform), ".</p></section>",
-    "<section><h2>Section status</h2>", triomics_report_html_table(section_table), "</section>",
+    exploratory_scope_html,
+    "<section class=\"scientist-synthesis\"><h2>Scientist Synthesis View</h2><p>Study <code>",
+    triomics_report_html_escape(data$study_id %||% "unknown"), "</code> (report status: <code>",
+    triomics_report_html_escape(data$report_status %||% "unknown"), "</code>). Configured blocks: ",
+    as.integer(data$source_flow$block_count %||% 0L), "; exported differential rows: ",
+    capped_results$total_rows, "; enrichment rows: ", capped_enrichment$total_rows,
+    ". Summary tables show up to 50 top-ranked rows per block and claim; full exports (including all ",
+    ncol(data$block_results), " result columns) reside in TSV companions, and cryptographic provenance is preserved in the Audit Appendix below.</p></section>",
+    "<section><h2>Visual synthesis and effect figures</h2><p>Panels separate effect units. Error bars show source-reported standard errors when available and are not confidence intervals. Complete results carry family, context, sample counts, and byte-hash lineage.</p>",
+    plot_html, "</section>",
     "<section><h2>Source, sample, and feature flow</h2><p>Source records ",
     data$source_flow$source_count, "; configured blocks ", data$source_flow$block_count,
     ". A sample/feature dimensions and cell missingness come from the byte-verified saved assay export. B model sample counts are reported separately. Sample identifiers, feature identifiers, and assay values are not included in this flow table.</p>",
     triomics_report_html_table(flow), "</section>",
-    "<section><h2>Assay QC and preparation</h2><p>The A payload is byte-verified and inspected in memory only for matrix dimensions and missingness. Preparation settings and measured units come from the configuration. Sample/feature identifiers and source-cell values are excluded. Additional QC diagnostics are unavailable without a versioned QC export.</p></section>",
+    "<section><h2>Assay QC and preparation</h2><p>",
+    if (any(section_table$section_id == "assay_qc_preparation" & section_table$status == "complete")) {
+      "Figure 1 summarizes the Stage A advisory checks. Aggregate figures use anonymized sample labels. "
+    } else "",
+    "Preparation settings and measured units come from the configuration. Source-cell values are excluded.</p></section>",
     "<section><h2>Estimands and contrasts</h2>", triomics_report_html_table(estimands),
     triomics_report_html_table(contrasts), "</section>",
-    "<section><h2>Full per-block results</h2><p>All exported B rows are included. Empty uncertainty and interval fields remain explicitly unavailable; the report does not derive confidence intervals.</p>",
-    triomics_report_html_table(data$block_results, result_columns), "</section>",
-    "<section><h2>Source-reported effect plot</h2><p>Panels separate effect units. Error bars show source-reported standard errors when available and are not confidence intervals. The results table carries family, context, sample counts, and byte-hash lineage.</p>",
-    plot_html, "</section>",
+    "<section><h2>Top per-block results</h2><p>Empty uncertainty and interval fields remain explicitly unavailable; the report does not derive confidence intervals.</p>",
+    results_note_html,
+    triomics_report_html_table(capped_results$display, synthesis_result_columns), "</section>",
     "<section><h2>Integration eligibility, variance, selection, and stability</h2>",
     "<p>Evaluation status is derived from the saved C result export and its listed payload SHA. Evaluation execution and single-fit integration evidence are reported separately; an evaluation can complete while single-fit results and variance remain unavailable.</p>",
     triomics_report_html_table(data$integrations, integration_columns),
@@ -2071,13 +2257,27 @@ triomics_report_render_content <- function(data, plot_html) {
     triomics_report_html_table(data$clinical_results, clinical_columns), "</section>",
     "<section><h2>Mapping and enrichment coverage</h2>",
     triomics_report_html_table(data$routes, route_columns),
-    triomics_report_html_table(data$enrichment), "</section>",
+    enrichment_note_html,
+    triomics_report_html_table(capped_enrichment$display), "</section>",
     "<section><h2>Target evidence and alternatives</h2>",
     triomics_report_html_table(data$target, target_columns),
     "<p>Missing target evidence is not evidence of no binding, no effect, or biological absence.</p></section>",
-    "<section><h2>Unavailable work</h2><ul>", unavailable, "</ul></section>",
-    "<section><h2>Limitations and reproducible commands</h2><ul>", limitations,
-    "</ul><ol>", commands, "</ol></section>",
+    "<section><h2>Audit Appendix</h2><details class=\"audit-appendix\"><summary>Audit Appendix (Provenance, Environment, SHA-256 Lineage &amp; Reproducible Commands)</summary>",
+    "<h3>Run, configuration, and environment</h3><p>Configuration SHA-256 <code>",
+    triomics_report_html_escape(data$config_sha256), "</code></p>",
+    triomics_report_html_table(stage),
+    "<p>R ", triomics_report_html_escape(data$environment$R), "; triomics ",
+    triomics_report_html_escape(data$environment$package), "; Quarto ",
+    triomics_report_html_escape(data$environment$quarto), "; platform ",
+    triomics_report_html_escape(data$environment$platform), ".</p>",
+    "<h3>Section status</h3>", triomics_report_html_table(section_table),
+    "<h3>Per-block result SHA-256 lineage (displayed rows)</h3>",
+    "<p>Complete SHA-256 lineage across all exported rows is written in <code>results.tsv</code> and <code>report_data.json</code>.</p>",
+    lineage_table_html,
+    "<h3>Unavailable work</h3><ul>", unavailable, "</ul>",
+    "<h3>Limitations and reproducible commands</h3><ul>", limitations,
+    "</ul><ol>", commands, "</ol>",
+    "</details></section>",
     "<p class=\"machine-files\">Machine-readable files are written beside this HTML as report_data.json, results.tsv, clinical_results.tsv, integration_eligibility.tsv, integration_variance.tsv, enrichment.tsv, section_statuses.tsv, and report_manifest.json.</p>"
   )
 }
@@ -2147,9 +2347,10 @@ triomics_report_write_text <- function(value, path) {
   invisible(path)
 }
 
-triomics_report_manifest_sources <- function(bundle) {
+triomics_report_manifest_sources <- function(bundle, qc = NULL) {
   refs <- bundle$artifacts
-  names <- c("a", "b", "c", "d", "clinical")
+  refs$advisory_qc <- qc$reference
+  names <- c("a", "b", "c", "d", "clinical", "advisory_qc")
   manifest_producer <- function(producer, key) {
     if (!is.list(producer) || is.null(names(producer)) ||
         !identical(sort(names(producer)), sort(c("package", "version", "commit")))) {
@@ -2181,7 +2382,7 @@ triomics_report_manifest_sources <- function(bundle) {
       )
     } else {
       records[[length(records) + 1L]] <- list(
-        stage = toupper(name), path = triomics_report_identifier(reference, "path"),
+        stage = if (name == "advisory_qc") "A" else toupper(name), path = triomics_report_identifier(reference, "path"),
         artifact_type = triomics_report_identifier(reference, "artifact_type"),
         artifact_id = triomics_report_identifier(reference, "artifact_id"),
         payload_sha256 = triomics_report_identifier(reference, "payload_sha256"),
@@ -2195,7 +2396,7 @@ triomics_report_manifest_sources <- function(bundle) {
   records
 }
 
-triomics_report_envelope_inputs <- function(bundle, report_data_sha256 = NULL) {
+triomics_report_envelope_inputs <- function(bundle, report_data_sha256 = NULL, qc = NULL) {
   refs <- bundle$artifacts
   records <- list()
   for (name in c("a", "b", "c")) {
@@ -2223,6 +2424,12 @@ triomics_report_envelope_inputs <- function(bundle, report_data_sha256 = NULL) {
                                              sha256 = clinical$payload_sha256)
     records[[length(records) + 1L]] <- list(artifact_id = "clinical:envelope",
                                              sha256 = clinical$envelope_sha256)
+  }
+  if (!is.null(qc)) {
+    records <- c(records, list(
+      list(artifact_id = "A:qc-summary:payload", sha256 = qc$reference$payload_sha256),
+      list(artifact_id = "A:qc-summary:envelope", sha256 = qc$reference$envelope_sha256)
+    ))
   }
   if (!is.null(report_data_sha256)) {
     records[[length(records) + 1L]] <- list(artifact_id = "report-data:payload",
@@ -2259,6 +2466,157 @@ triomics_report_render_identity <- function(template_path, styles_path, section_
   )
 }
 
+triomics_report_exploratory_content_marker <- function() {
+  "<!-- TRIOMICS_EXPLORATORY_REPORT_CONTENT_7E3A5D92B4C1 -->"
+}
+
+triomics_report_content_markers <- function() {
+  list(
+    report = "<!-- TRIOMICS_REPORT_CONTENT_7E3A5D92B4C1 -->",
+    targets = "<!-- TRIOMICS_TARGETS_CONTENT_7E3A5D92B4C1 -->",
+    clinical = "<!-- TRIOMICS_CLINICAL_CONTENT_7E3A5D92B4C1 -->"
+  )
+}
+
+triomics_report_splice_marker_content <- function(html, marker, content, slot = "report",
+                                                  error_message = NULL) {
+  matches <- gregexpr(marker, html, fixed = TRUE)[[1L]]
+  if (length(matches) != 1L || matches[[1L]] < 0L) {
+    triomics_report_abort(
+      "D_REPORT_RENDER_FAILED",
+      error_message %||% paste0("The rendered report does not contain exactly one content marker for ", slot, "."),
+      "report.render"
+    )
+  }
+  start <- matches[[1L]]
+  marker_length <- nchar(marker, type = "chars")
+  prefix <- if (start > 1L) substr(html, 1L, start - 1L) else ""
+  suffix <- substr(html, start + marker_length, nchar(html, type = "chars"))
+  paste0(prefix, content, suffix)
+}
+
+triomics_report_splice_exploratory_content <- function(html, content) {
+  triomics_report_splice_marker_content(
+    html,
+    marker = triomics_report_exploratory_content_marker(),
+    content = content,
+    slot = "exploratory report",
+    error_message = "The rendered exploratory report does not contain exactly one content marker."
+  )
+}
+
+triomics_report_prepare_visual_assets <- function(data, config, loaded, staging, base_plot) {
+  figures_dir <- file.path(staging, "figures")
+  html_parts <- c(base_plot$html)
+  total_count <- as.integer(base_plot$count %||% 0L)
+  qc_summary <- if (is.list(loaded)) loaded$qc_summary else NULL
+  if (!is.null(qc_summary)) {
+    fig1 <- triomics_render_figure_qc(qc_summary, figures_dir, audience = config$audience,
+                                     privacy_class = config$privacy_class)
+    if (identical(fig1$status, "available") && nzchar(fig1$html)) {
+      html_parts <- c(html_parts, fig1$html)
+      total_count <- total_count + 1L
+    } else {
+      html_parts <- c(html_parts, paste0("<p>Figure 1 unavailable: ", triomics_figure_escape(fig1$reason), "</p>"))
+    }
+  }
+  figures <- triomics_render_figure_suite(data, config, loaded, figures_dir)
+  figures$fig5 <- triomics_render_figure_enrichment(loaded$d$routes$ora$claims, figures_dir)
+  figures$fig6 <- triomics_render_figure_networks(
+    loaded$d$routes$gene_reaction$string_ppi, loaded$d$routes$lipid_ontology$mappings, figures_dir
+  )
+  for (number in 2:7) {
+    figure <- figures[[paste0("fig", number)]]
+    if (identical(figure$status, "available")) {
+      html_parts <- c(html_parts, figure$html)
+      total_count <- total_count + 1L
+    }
+  }
+  paired_ext <- triomics_render_paired_extensions(data, config, loaded, figures_dir)
+  for (number in 8:10) {
+    figure <- paired_ext[[paste0("fig", number)]]
+    if (identical(figure$status, "available")) {
+      html_parts <- c(html_parts, figure$html)
+      total_count <- total_count + 1L
+    }
+  }
+  expandable_parts <- character()
+  for (number in 11:13) {
+    figure <- paired_ext[[paste0("fig", number)]]
+    if (identical(figure$status, "available")) {
+      expandable_parts <- c(expandable_parts, figure$html)
+      total_count <- total_count + 1L
+    }
+  }
+  if (length(expandable_parts)) {
+    html_parts <- c(
+      html_parts,
+      "<details class=\"expanded-figures\"><summary><strong>Additional Diagnostic Figures (Visit Feature Map, Participant Change Heatmap &amp; Recorded-Zero Patterns)</strong></summary>",
+      paste(expandable_parts, collapse = "\n"),
+      "</details>"
+    )
+  }
+  list(html = paste(html_parts, collapse = "\n"), count = as.integer(total_count))
+}
+
+triomics_report_optional_asset_paths <- function(staging) {
+  assets <- character()
+  for (compendium in c("figures-compendium.tex", "figures-compendium.pdf")) {
+    path <- file.path(staging, compendium)
+    if (file.exists(path) && !dir.exists(path) && !triomics_is_symlink(path)) {
+      assets <- c(assets, compendium)
+    }
+  }
+  figures_dir <- file.path(staging, "figures")
+  if (dir.exists(figures_dir) && !triomics_is_symlink(figures_dir)) {
+    entries <- sort(list.files(figures_dir, all.files = TRUE, no.. = TRUE, full.names = FALSE,
+                               recursive = TRUE, include.dirs = TRUE), method = "radix")
+    for (entry in entries) {
+      full <- file.path(figures_dir, entry)
+      if (!triomics_is_symlink(full) && !dir.exists(full) && !triomics_is_os_sidecar(full) &&
+          grepl("^[A-Za-z0-9._-]+[.](?:pdf|png)$", entry)) {
+        assets <- c(assets, paste0("figures/", entry))
+      }
+    }
+  }
+  sort(unique(assets), method = "radix")
+}
+
+triomics_report_clean_staging_inventory <- function(staging) {
+  top_entries <- list.files(staging, all.files = TRUE, no.. = TRUE, full.names = FALSE)
+  inventory <- character()
+  for (entry in top_entries) {
+    full <- file.path(staging, entry)
+    if (triomics_is_symlink(full)) {
+      triomics_report_abort("D_REPORT_RENDER_UNSAFE",
+                            "The report staging directory contains a symbolic link.",
+                            "report.output_inventory")
+    }
+    if (dir.exists(full)) {
+      if (!identical(entry, "figures")) {
+        triomics_report_abort("D_REPORT_RENDER_UNSAFE",
+                              "The report staging directory contains an unregistered directory.",
+                              "report.output_inventory")
+      }
+      sub_entries <- list.files(full, all.files = TRUE, no.. = TRUE, full.names = FALSE,
+                                recursive = TRUE, include.dirs = TRUE)
+      for (sub in sub_entries) {
+        sub_full <- file.path(full, sub)
+        if (triomics_is_symlink(sub_full) || dir.exists(sub_full)) {
+          triomics_report_abort("D_REPORT_RENDER_UNSAFE",
+                                "The report figures directory contains an unsafe entry.",
+                                "report.output_inventory")
+        }
+        if (triomics_is_os_sidecar(sub_full)) next
+        inventory <- c(inventory, paste0("figures/", sub))
+      }
+    } else if (!triomics_is_os_sidecar(full)) {
+      inventory <- c(inventory, entry)
+    }
+  }
+  sort(inventory, method = "radix")
+}
+
 render_report <- function(report_bundle, report_spec) {
   required_bundle_fields <- c("schema_version", "root", "config_path", "config_sha256",
                               "study_id", "analysis_id", "privacy_class", "audience", "artifacts")
@@ -2286,8 +2644,6 @@ render_report <- function(report_bundle, report_spec) {
   quarto_path <- triomics_report_quarto_path()
   runtime <- triomics_report_runtime(quarto_path)
   data <- triomics_report_project(loaded, config, runtime)
-  plot <- triomics_report_plots(data$block_results)
-  content <- triomics_report_render_content(data, plot$html)
   staging <- tempfile(".report-staging-", tmpdir = root)
   if (!dir.create(staging, recursive = FALSE, showWarnings = FALSE)) {
     triomics_report_abort("D_REPORT_RENDER_FAILED", "A local report staging directory could not be created.",
@@ -2295,6 +2651,16 @@ render_report <- function(report_bundle, report_spec) {
   }
   on.exit(if (dir.exists(staging)) unlink(staging, recursive = TRUE, force = TRUE), add = TRUE)
   staging <- normalizePath(staging, winslash = "/", mustWork = TRUE)
+  plot <- triomics_report_prepare_visual_assets(
+    data, config, loaded, staging, triomics_report_plots(data$block_results)
+  )
+  compendium <- triomics_report_write_compendium(staging)
+  if (identical(compendium$status, "available")) {
+    plot$html <- paste0(plot$html, '\n<p><a href="figures-compendium.pdf">Download the figure compendium (PDF)</a></p>')
+  }
+  content <- triomics_report_render_content(data, plot$html)
+  targets_content <- triomics_report_optional_section_html(data$extended_sections$targets)
+  clinical_content <- triomics_report_optional_section_html(data$extended_sections$clinical)
   template <- triomics_report_template_path()
   styles <- triomics_report_styles_path()
   if (!file.copy(template, file.path(staging, "triomics.qmd"), overwrite = FALSE) ||
@@ -2309,18 +2675,19 @@ render_report <- function(report_bundle, report_spec) {
     clinical = file.path(staging, "sections", "clinical.qmd")
   )
   render_identity <- triomics_report_render_identity(template, styles, section_paths, runtime)
+  render_identity$rendering$report_content_insertion <- "post_quarto_fixed_marker_splice_v1"
+  render_identity$rendering$report_content_slots <- list("report", "targets", "clinical")
   report_id <- triomics_hash_text(triomics_canonical_json(list(
     config_sha256 = config$config_sha256,
-    sources = triomics_report_manifest_sources(report_bundle),
+    sources = triomics_report_manifest_sources(report_bundle, loaded$qc_summary_artifact),
     render_identity = render_identity
   )))
   data$render_identity <- render_identity
   data$report_id <- report_id
-  triomics_report_write_text(content, file.path(staging, "report-content.html"))
-  triomics_report_write_text(triomics_report_optional_section_html(data$extended_sections$targets),
-                             file.path(staging, "targets-content.html"))
-  triomics_report_write_text(triomics_report_optional_section_html(data$extended_sections$clinical),
-                             file.path(staging, "clinical-content.html"))
+  markers <- triomics_report_content_markers()
+  triomics_report_write_text(markers$report, file.path(staging, "report-content.html"))
+  triomics_report_write_text(markers$targets, file.path(staging, "targets-content.html"))
+  triomics_report_write_text(markers$clinical, file.path(staging, "clinical-content.html"))
   old_wd <- getwd()
   on.exit(setwd(old_wd), add = TRUE)
   setwd(staging)
@@ -2341,6 +2708,10 @@ render_report <- function(report_bundle, report_spec) {
                           "report.render")
   }
   html <- paste(readLines(html_path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  html <- triomics_report_splice_marker_content(html, markers$report, content, slot = "report")
+  html <- triomics_report_splice_marker_content(html, markers$targets, targets_content, slot = "targets")
+  html <- triomics_report_splice_marker_content(html, markers$clinical, clinical_content, slot = "clinical")
+  triomics_report_write_text(html, html_path)
   if (triomics_report_external_reference(html)) {
     triomics_report_abort("D_REPORT_RENDER_UNSAFE", "The rendered report contains a runtime network reference.",
                           "report.html")
@@ -2364,6 +2735,7 @@ render_report <- function(report_bundle, report_spec) {
     report_status = data$report_status,
     audience = data$audience,
     audience_notice = data$audience_notice,
+    exploratory_scope_notice = data$exploratory_scope_notice,
     config_sha256 = data$config_sha256,
     stage_statuses = data$stage_statuses,
     sections = data$sections,
@@ -2386,7 +2758,7 @@ render_report <- function(report_bundle, report_spec) {
     reproducible_commands = data$reproducible_commands,
     environment = data$environment,
     render_identity = data$render_identity,
-    sources = triomics_report_manifest_sources(report_bundle)
+    sources = triomics_report_manifest_sources(report_bundle, loaded$qc_summary_artifact)
   )
   report_json <- triomics_report_sanitize_value(report_json)
   triomics_write_json_atomic(report_json, file.path(staging, "report_data.json"))
@@ -2398,15 +2770,18 @@ render_report <- function(report_bundle, report_spec) {
     run_id = report_id, status = data$report_status, config_sha256 = data$config_sha256,
     payload = file.path(staging, "report_data.json"), producer_commit =
       triomics_report_producer_revision(),
-    inputs = triomics_report_envelope_inputs(report_bundle),
+    inputs = triomics_report_envelope_inputs(report_bundle, qc = loaded$qc_summary_artifact),
     reason_codes = report_reason_codes,
     privacy_class = config$privacy_class
   )
   triomics_write_envelope(report_data_envelope, file.path(staging, "report_data.envelope.json"))
-  output_names <- c("report.html", "report_data.json", "results.tsv",
-                    "clinical_results.tsv", "integration_eligibility.tsv",
-                    "integration_variance.tsv", "enrichment.tsv",
-                    "section_statuses.tsv", "report_data.envelope.json")
+  output_names <- c(
+    "report.html", "report_data.json", "results.tsv",
+    "clinical_results.tsv", "integration_eligibility.tsv",
+    "integration_variance.tsv", "enrichment.tsv",
+    "section_statuses.tsv", "report_data.envelope.json",
+    triomics_report_optional_asset_paths(staging)
+  )
   outputs <- lapply(output_names, function(name) {
     path <- file.path(staging, name)
     list(path = name, size_bytes = as.numeric(file.info(path)$size),
@@ -2423,10 +2798,11 @@ render_report <- function(report_bundle, report_spec) {
     render_identity = render_identity,
     stage_statuses = data$stage_statuses,
     section_statuses = data$sections,
-    sources = triomics_report_manifest_sources(report_bundle),
+    sources = triomics_report_manifest_sources(report_bundle, loaded$qc_summary_artifact),
     environment = data$environment,
     outputs = outputs,
     figure_count = as.integer(plot$count),
+    figure_compendium = compendium,
     disclosure_status = if (identical(data$audience, "approved_aggregate")) "clinical_not_included" else
       if (identical(data$audience, "private_research")) "private_local" else "synthetic_or_nonclinical"
   )
@@ -2438,8 +2814,8 @@ render_report <- function(report_bundle, report_spec) {
     status = data$report_status, config_sha256 = data$config_sha256,
     payload = file.path(staging, "report_manifest.json"),
     producer_commit = triomics_report_producer_revision(),
-    inputs = triomics_report_envelope_inputs(report_bundle, triomics_sha256(file.path(staging,
-                                                                                       "report_data.json"))),
+    inputs = triomics_report_envelope_inputs(report_bundle, triomics_sha256(file.path(staging, "report_data.json")),
+                                             qc = loaded$qc_summary_artifact),
     reason_codes = report_data_envelope$reason_codes,
     privacy_class = config$privacy_class
   )
@@ -2449,9 +2825,9 @@ render_report <- function(report_bundle, report_spec) {
     triomics_report_abort("D_REPORT_RENDER_FAILED", "The report artifact envelope failed its read-back validation.",
                           "report.envelope")
   }
-  final_inventory <- sort(list.files(staging, all.files = TRUE, no.. = TRUE))
+  final_inventory <- triomics_report_clean_staging_inventory(staging)
   if (!identical(final_inventory, sort(c(output_names, "report_manifest.json",
-                                         "report_manifest.envelope.json")))) {
+                                         "report_manifest.envelope.json"), method = "radix"))) {
     triomics_report_abort("D_REPORT_RENDER_UNSAFE", "The report staging directory contains an unregistered output asset.",
                           "report.output_inventory")
   }

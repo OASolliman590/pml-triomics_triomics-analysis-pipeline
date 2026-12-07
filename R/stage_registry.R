@@ -1,8 +1,8 @@
 triomics_stage_registry <- function() {
   data.frame(
-    stage = c("A", "B", "C", "D", "report", "all"),
-    validation_only = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
-    execution = c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE),
+    stage = c("onboard", "A", "B", "C", "D", "report", "all"),
+    validation_only = c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    execution = c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE),
     stringsAsFactors = FALSE
   )
 }
@@ -13,7 +13,7 @@ triomics_require_stage <- function(stage, validate_only = FALSE) {
   if (is.na(match)) {
     triomics_abort("A_STAGE_UNKNOWN", paste0("Unsupported stage '", stage, "'."),
                    key = "stage", stage = stage,
-                   remediation = "Use A, B, C, D, report, or all.")
+                   remediation = "Use onboard, A, B, C, D, report, or all.")
   }
   if (validate_only && !registry$validation_only[[match]]) {
     triomics_abort("A_STAGE_UNAVAILABLE", paste0("Validation is not implemented for stage '", stage, "'."),

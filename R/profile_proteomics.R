@@ -3,7 +3,7 @@
 # those lanes with a local approximation.
 
 triomics_proteomics_supported_methods <- function() {
-  c("identity", "none", "prevalence", "log2", "median_shift", "training_median")
+  c("identity", "none", "prevalence", "log2", "clr", "median_shift", "training_median")
 }
 
 triomics_proteomics_lane_contracts <- function() {
@@ -51,7 +51,7 @@ triomics_proteomics_lane_decision <- function(operation) {
   if (method %in% triomics_proteomics_supported_methods()) {
     return(list(status = "fit_apply", reason = "supported"))
   }
-  if (method %in% c("knn", "rf", "pqn", "clr", "class_sum", "sample_amount", "internal_standard")) {
+  if (method %in% c("knn", "rf", "pqn", "class_sum", "sample_amount", "internal_standard")) {
     return(list(status = "unavailable", reason = "not_proteomic_policy"))
   }
   contracts <- triomics_proteomics_lane_contracts()
@@ -111,6 +111,8 @@ triomics_proteomics_operations <- function(filter_method = "none", transform = "
                                            normalise = "none", impute = "none",
                                            min_observed = NULL, prevalence = NULL,
                                            zero_policy = "error", zero_value = NULL,
+                                           reference_set = NULL, reference_features = NULL,
+                                           log_base = NULL,
                                            reference = NULL, scope = "global",
                                            stratum = NULL, selection_policy = NULL,
                                            selection_justification = NULL,
@@ -132,7 +134,8 @@ triomics_proteomics_operations <- function(filter_method = "none", transform = "
     ),
     list(stage = "derive", method = derive),
     list(
-      stage = "transform", method = transform, zero_policy = zero_policy, zero_value = zero_value
+      stage = "transform", method = transform, zero_policy = zero_policy, zero_value = zero_value,
+      reference_set = reference_set, reference_features = reference_features, log_base = log_base
     ),
     list(
       stage = "normalise", method = normalise, reference = reference, qualification = qualification
@@ -575,7 +578,7 @@ triomics_proteomics_filter <- function(se, params) {
 
 triomics_proteomics_transform <- function(se, params) {
   method <- params$operation$method
-  if (is.character(method) && length(method) == 1L && method %in% c("none", "log2")) {
+  if (is.character(method) && length(method) == 1L && method %in% c("none", "log2", "clr")) {
     return(triomics_shared_transform(se, params))
   }
   triomics_proteomics_refuse_operation(params$operation)

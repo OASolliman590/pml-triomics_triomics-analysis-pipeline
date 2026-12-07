@@ -1,0 +1,286 @@
+{
+  "archive_commit": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+  "archive_sha256": "4c681babd3228f8a0abfe9d85607dac511cfcc88faab6994f8ff63eb1e11d7c6",
+  "archive_files": 1294,
+  "tests_in_source_inventory": 57,
+  "no_fit": {
+    "source": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0
+    },
+    "installed": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0
+    }
+  },
+  "cooperative_cases_passed": 15,
+  "kernel_rehearsals": [
+    {
+      "case": "timeout",
+      "pass": true,
+      "terminal_reason": "command_deadline",
+      "observed_exit": null,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 52,
+        "started": 52
+      },
+      "partial_files_verified": 3,
+      "orphan_observed": true,
+      "unrelated_survived": true
+    },
+    {
+      "case": "parent-loss",
+      "pass": true,
+      "terminal_reason": "controller_lost",
+      "observed_exit": null,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 52,
+        "started": 52
+      },
+      "partial_files_verified": 3,
+      "orphan_observed": true,
+      "unrelated_survived": true
+    },
+    {
+      "case": "guard-loss",
+      "pass": true,
+      "terminal_reason": "guard_lost",
+      "observed_exit": null,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 52,
+        "started": 52
+      },
+      "partial_files_verified": 3,
+      "orphan_observed": true,
+      "unrelated_survived": true
+    },
+    {
+      "case": "capture-error",
+      "pass": true,
+      "terminal_reason": "log_capture_failed",
+      "observed_exit": null,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 52,
+        "started": 52
+      },
+      "partial_files_verified": 3,
+      "orphan_observed": true,
+      "unrelated_survived": true
+    },
+    {
+      "case": "success",
+      "pass": true,
+      "terminal_reason": "command_returned",
+      "observed_exit": 0,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 27,
+        "started": 27
+      },
+      "partial_files_verified": 0,
+      "orphan_observed": false,
+      "unrelated_survived": true
+    },
+    {
+      "case": "exit42",
+      "pass": true,
+      "terminal_reason": "command_returned",
+      "observed_exit": 42,
+      "kernel_counts": {
+        "active": 0,
+        "exited": 27,
+        "started": 27
+      },
+      "partial_files_verified": 0,
+      "orphan_observed": false,
+      "unrelated_survived": true
+    }
+  ],
+  "pre_release_loss": {
+    "pre_release_controller_killed": true,
+    "release_written": false,
+    "observed_command_started": false,
+    "relaunch_refused": true,
+    "reservation_bytes_preserved": true,
+    "second_exit": 1
+  },
+  "package_reservations_before_audit": 0,
+  "scientific_qualification_fits": 0,
+  "initial_astra": {
+    "reviewer": "/root/rdy006_detached_astra",
+    "model": "gpt-6.2-astra",
+    "effort": "low",
+    "review_freeze_sha256": "13f5aa7b6aba2aecfd927282429c842ca05fdc86a02145e25c0de16e4e30ee57",
+    "repair_audit_pass": true,
+    "execution_audit_pass": false,
+    "findings": [
+      "P1: the guard-loss fallback left the external log capture actor alive and did not publish a terminal failure",
+      "P1: terminal helper retirement and package verification/receipt publication could exceed the original overall cutoff"
+    ],
+    "package_attempts": 0
+  },
+  "focused_preflight": {
+    "before_release": {
+      "observed_command_started": false,
+      "pre_release_controller_killed": true,
+      "relaunch_refused": true,
+      "release_written": false,
+      "reservation_bytes_preserved": true,
+      "second_exit": 1
+    },
+    "command_rehearsal_cases": 6,
+    "cooperative_cases": 15,
+    "external_actors": {
+      "capture-error": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 52,
+          "started": 52
+        },
+        "job_owner_absent": true,
+        "reason": "log_capture_failed"
+      },
+      "exit42": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 27,
+          "started": 27
+        },
+        "job_owner_absent": true,
+        "reason": "command_returned"
+      },
+      "guard-loss": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 52,
+          "started": 52
+        },
+        "job_owner_absent": true,
+        "reason": "guard_lost"
+      },
+      "late-finalization": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 27,
+          "started": 27
+        },
+        "job_owner_absent": true,
+        "reason": "command_returned"
+      },
+      "parent-loss": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 52,
+          "started": 52
+        },
+        "job_owner_absent": true,
+        "reason": "controller_lost"
+      },
+      "success": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 27,
+          "started": 27
+        },
+        "job_owner_absent": true,
+        "reason": "command_returned"
+      },
+      "timeout": {
+        "controller_absent": true,
+        "external_actors_absent": 3,
+        "job_counts": {
+          "active": 0,
+          "exited": 52,
+          "started": 52
+        },
+        "job_owner_absent": true,
+        "reason": "command_deadline"
+      }
+    },
+    "original_leaks_now_absent": 2,
+    "package_attempts": 0,
+    "package_readback_fixture_cases": 10,
+    "timing": {
+      "command_finished_before_deadline_seconds": 3.5631790161132812,
+      "early_failures_without_witness": 5,
+      "healthy_readback_before_cutoff_seconds": 50.42146859399509,
+      "healthy_receipt_sha256": "f20331b2ea7c53d6953e057f993c8aad8121b8e3196bd3ec4c4653cdf1e2a7e7",
+      "late_charge": 1,
+      "late_controller_exit": 1,
+      "late_original_cap_seconds": 8,
+      "late_reason": "TimeoutError('original overall deadline reached during receipt finalization')",
+      "late_zero_exit_refused": true
+    }
+  },
+  "astra": {
+    "effort": "low",
+    "execution_audit_pass": true,
+    "focused_rereviews": 1,
+    "initial_findings_closed": 2,
+    "model": "gpt-6.2-astra",
+    "repair_audit_pass": true,
+    "review_freeze_sha256": "e9757bbb0af265de5a41ce41a09a5d13ddcffd2d3f447f198cafca245e789ecf",
+    "reviewer": "/root/rdy006_detached_astra",
+    "sol_decision": "defer_for_capacity",
+    "summary": "Fresh Astra passed the detached-process and log-recovery repair. Its focused re-review closed both execution findings and approved one check of the frozen archive under the original time limits. The review permits Sol to reserve it after the capacity check passes."
+  },
+  "package": {
+    "actual_native_fit_entries": 0,
+    "attempts": 0,
+    "capacity": {
+      "checked_unix": 1795001929.03702,
+      "competing_heavy_verification": true,
+      "decision": "defer_until_capacity_available",
+      "observations": [
+        {
+          "classification": "running R test script in tests directory",
+          "cpu_pct": 89.6,
+          "elapsed": "01:25:40"
+        },
+        {
+          "classification": "running R test script in tests directory",
+          "cpu_pct": 90.8,
+          "elapsed": "01:22:17"
+        }
+      ],
+      "package_reservations": 0
+    },
+    "charged_commands": 0,
+    "counts": null,
+    "resume": "Resume RDY-006 from the accepted execution audit on archive 6f78ac5. Recheck for competing heavy verification jobs. Once capacity is clear, verify the frozen archive, runtime, tool manifest and empty reservation, record the Sol execution decision, then run the one supervised package check. Preserve the original attempt limits and review evidence.",
+    "short": "Execution audit passed. Capacity unavailable. Package attempts 0 of 1.",
+    "status": "rdy006_audit_passed_capacity_deferred",
+    "status_line": null,
+    "summary": "Sol deferred the single package check. At the final capacity read-back two other R test jobs had run for 85 and 82 minutes and were using 89.6% and 90.8% CPU. The native reservation and output were empty. Package status and package test counts are pending."
+  },
+  "tool_snapshot_sha256": "e9757bbb0af265de5a41ce41a09a5d13ddcffd2d3f447f198cafca245e789ecf",
+  "cooperative_manifest_sha256": "491e8b073161de6f0bd95fe1a119777c94c290dca3c741c64192b65c873a20da",
+  "ownership_scope": "macOS ordinary fork, exec and posix_spawn descendants of dedicated temporary job",
+  "scientific_qualification": "four scenarios pending"
+}

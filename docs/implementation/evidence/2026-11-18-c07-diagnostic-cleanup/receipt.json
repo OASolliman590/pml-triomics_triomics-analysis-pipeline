@@ -1,0 +1,110 @@
+{
+  "base": "0e617ae28a83c41a413d1e41f935b60390dd3b4f",
+  "candidate": "ae402331bd86756bfe198f40b1079f2895106b6a",
+  "archive_sha256": "22bd24c4d48527e5d83769dc030551b066db108ab8c3bf4ffc73b07af7928fb4",
+  "branch": "codex/c07-log-cleanup-20261118",
+  "attempts": {
+    "implementation": 1,
+    "targeted_repairs": 0,
+    "initial_audit": 1,
+    "focused_audit": 0
+  },
+  "requested_implementer": "gpt-6.2-sol/high",
+  "requested_auditor": "gpt-6.2-astra/low",
+  "independent_runtime_model_metadata_exposed": false,
+  "qualification_fits": 0,
+  "package_check_attempts": 0,
+  "baseline_regression": {
+    "tests": 2,
+    "expectations_passed": 1,
+    "expectations_failed": 26,
+    "errors": 0,
+    "warnings": 3,
+    "skipped": 0,
+    "R": "4.6.1",
+    "native_fits": 0,
+    "runner_sha256": "0e759adc6af9305ecf7df9b222adfa66d7ec00502a9a0f902a94f1e52cac8ef1",
+    "test_sha256": "42c28b8d8417b918d697c8dbc89c5a0f63115c95ae6d0daafeb08053a0ba463d",
+    "exit_code": 1
+  },
+  "candidate_regression": {
+    "tests": 2,
+    "expectations_passed": 27,
+    "expectations_failed": 0,
+    "errors": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "R": "4.6.1",
+    "native_fits": 0,
+    "runner_sha256": "c004bfb90a682ff756b8122a40096fa1dcbefa618f7ecf003081f2ec494dd1b1",
+    "test_sha256": "42c28b8d8417b918d697c8dbc89c5a0f63115c95ae6d0daafeb08053a0ba463d",
+    "exit_code": 0
+  },
+  "source": {
+    "mode": "source",
+    "R": "4.6.1",
+    "tests": 36,
+    "passed": 508,
+    "failed": 1,
+    "errors": 5,
+    "warnings": 0,
+    "skipped": 0,
+    "native_fits": 0,
+    "elapsed_seconds": 240.235,
+    "exit_code": 1
+  },
+  "installed": {
+    "mode": "installed",
+    "R": "4.6.1",
+    "tests": 36,
+    "passed": 569,
+    "failed": 0,
+    "errors": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "native_fits": 0,
+    "elapsed_seconds": 172.172,
+    "exit_code": 0
+  },
+  "witness": {
+    "product_cleanup_calls": 1,
+    "alive_after_product_unwind": false,
+    "diagnostic_exists": true,
+    "parent_cleanup": null,
+    "final_group": [],
+    "native_fits": 0,
+    "final_identity": "absent",
+    "sha256": "51b7e10422f3d7d200f2740464d070752186291fc6a40a9fd7a5551522e071c1"
+  },
+  "source_suite_diagnostics": [
+    {
+      "test": "standalone worker CLI consumes only the persisted no-fit release handshake",
+      "message": "Error: Worker CLI did not persist a ready identity before durable handoff."
+    },
+    {
+      "test": "standalone worker CLI unwinds an injected release failure by exact identity",
+      "message": "Error: Worker CLI did not persist a ready identity before durable handoff."
+    },
+    {
+      "test": "standalone worker CLI unwinds a post-release exception before deleting evidence",
+      "message": "Expected `failure` to inherit from \"rdy002_injected_cli_unwind\".\nActual class: \"simpleError\"/\"error\"/\"condition\"."
+    },
+    {
+      "test": "standalone worker CLI unwinds a post-release exception before deleting evidence",
+      "message": "Error in `dir.exists(root)`: invalid filename argument"
+    },
+    {
+      "test": "diagnostic log failure cannot preempt exact cleanup after release writing fails",
+      "message": "Error: Worker CLI did not persist a ready identity before durable handoff."
+    },
+    {
+      "test": "diagnostic log failure cannot preempt exact cleanup after a post-release exception",
+      "message": "Error: Worker CLI did not persist a ready identity before durable handoff."
+    }
+  ],
+  "source_load_seconds": 18.749,
+  "audit_scoped_finding": "fixed",
+  "source_gate": "failed",
+  "integration": "withheld",
+  "science": "not_run"
+}

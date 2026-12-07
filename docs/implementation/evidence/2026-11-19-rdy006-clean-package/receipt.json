@@ -1,0 +1,43 @@
+{
+  "C07_qualification_fits": 0,
+  "accepted": false,
+  "archive_sha256": "4c681babd3228f8a0abfe9d85607dac511cfcc88faab6994f8ff63eb1e11d7c6",
+  "cleanup_verified": true,
+  "command_exit": null,
+  "controller_exit": 1,
+  "duration_seconds": 7203.39,
+  "execution_audit_sha256": "e9757bbb0af265de5a41ce41a09a5d13ddcffd2d3f447f198cafca245e789ecf",
+  "fit_entries": "unknown",
+  "job_absent": true,
+  "output_hashes": {
+    "build.log": "6f22cbd757e1899a33e901f57269ea2849ecf535a78d659caaec812b5ad768d0",
+    "triomics_0.1.0.tar.gz": "703496338fa7872563b194b698c746c6a19931f02c54067bef0f852abdcf58d7"
+  },
+  "package_status_lines": [],
+  "partial_files": [
+    {
+      "bytes": 2509,
+      "name": "00check.log",
+      "observed_partial_status": [],
+      "sha256": "a6222955a68ff70e4813199d81418329da0f9ea5bc5588633371a2ec767cf7ac"
+    },
+    {
+      "bytes": 83300,
+      "name": "testthat.Rout",
+      "observed_partial_counts": null,
+      "sha256": "e9c0eb97bc613786d2048130d88e704f44b788c1fce53133f2ab79b83fb2f902"
+    }
+  ],
+  "partial_snapshots": 84,
+  "process_counts": {
+    "active": 0,
+    "exited": 2005,
+    "started": 2005
+  },
+  "reservation_count": 1,
+  "retry_allowed": false,
+  "source_commit": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+  "started": true,
+  "terminal_reason": "command_deadline",
+  "testthat_counts": null
+}

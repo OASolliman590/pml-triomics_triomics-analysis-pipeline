@@ -643,10 +643,10 @@ testthat::test_that("A-T04-AC3 qualified lanes stay unavailable and do not fall 
     "A_CONFIG_METHOD"
   )
   testthat::expect_match(conditionMessage(pqn_err), "not_proteomic_policy", fixed = TRUE)
-  clr <- triomics_proteomics_operations(transform = "clr")
   expect_code(
     profile$transform(study$experiments$alpha, list(
-      mode = "fit", block_id = "alpha", operation = clr[[4L]]
+      mode = "fit", block_id = "alpha",
+      operation = list(stage = "transform", method = "box_cox")
     )),
     "A_CONFIG_METHOD"
   )

@@ -235,6 +235,11 @@ triomics_build_original_mask <- function(status, cell_mask, feature_id_column, o
                    key = "cell_mask", module = "ingest", stage = "A",
                    remediation = "Leave unknown history unknown. A cell mask cannot invent observations.")
   }
+  if (identical(status, "known") && any(mask %in% c("known_imputed", "unknown"))) {
+    triomics_abort("A_SOURCE_MASK", "A known block cannot declare imputed or unknown cells in cell_mask.",
+                   key = "cell_mask", module = "ingest", stage = "A",
+                   remediation = "Declare original_mask_status as partly_known, or supply observed/missing only.")
+  }
   codes <- as.vector(mask)
   values <- as.vector(assay)
   if (any(codes == "known_missing" & !is.na(values)) ||
@@ -473,6 +478,20 @@ triomics_metadata_column <- function(rows, header, name) {
   triomics_column_tokens(rows, index)
 }
 
+triomics_read_cell_mask <- function(path) {
+  format <- if (grepl("[.]csv$", path, ignore.case = TRUE)) "csv" else "tsv"
+  table <- triomics_read_delimited(path, format)
+  if (length(table$header) < 1L || any(!nzchar(table$header)) || anyDuplicated(table$header)) {
+    triomics_abort("A_SOURCE_MASK", "Cell mask header must declare unique non-empty columns.",
+                   key = "cell_mask", module = "ingest", stage = "A",
+                   remediation = "Supply feature_id and sample columns without duplicates.")
+  }
+  columns <- lapply(seq_along(table$header), function(index) {
+    triomics_column_tokens(table$rows, index)
+  })
+  list(header = table$header, columns = columns)
+}
+
 triomics_read_sample_map <- function(path) {
   format <- if (grepl("[.]csv$", path, ignore.case = TRUE)) "csv" else "tsv"
   table <- triomics_read_delimited(path, format)
@@ -610,6 +629,10 @@ triomics_configured_blocks <- function(config, config_path, resolved_sources) {
     if (!is.null(sample_map)) {
       sample_map <- triomics_read_sample_map(triomics_resolve_declared_input(sample_map, "sample_map", root))
     }
+    cell_mask <- block$cell_mask
+    if (!is.null(cell_mask)) {
+      cell_mask <- triomics_read_cell_mask(triomics_resolve_declared_input(cell_mask, "cell_mask", root))
+    }
     records[[length(records) + 1L]] <- triomics_source_record(
       source_id = source$source_id,
       study_id = config$study_id,
@@ -628,7 +651,7 @@ triomics_configured_blocks <- function(config, config_path, resolved_sources) {
       id_namespace = block$id_namespace,
       missing_tokens = triomics_as_characters(block$missing_tokens, "missing_tokens"),
       sample_map = sample_map,
-      cell_mask = NULL,
+      cell_mask = cell_mask,
       annotation_route = block$annotation_route,
       technical_replicate_spec_ref = block$technical_replicate_spec_ref,
       measurement = list(
@@ -722,6 +745,23 @@ triomics_execute_stage_a <- function(config_path, output) {
     privacy_class = if (identical(config$data_class, "synthetic")) "synthetic" else "sensitive"
   )
   triomics_write_envelope(envelope, file.path(output, "A", "assays.envelope.json"))
+  prepared_clr <- triomics_write_prepared_clr_artifact(
+    ingested = ingested,
+    config = config,
+    config_path = config_path,
+    output = output,
+    config_sha = attr(config, "config_sha256"),
+    privacy_class = if (identical(config$data_class, "synthetic")) "synthetic" else "sensitive"
+  )
+  triomics_write_advisory_qc_artifact(
+    ingested = ingested,
+    config = config,
+    config_sha = attr(config, "config_sha256"),
+    output = output,
+    run_id = "a-t02",
+    privacy_class = if (identical(config$data_class, "synthetic")) "synthetic" else "sensitive",
+    producer_commit = "not-recorded"
+  )
   triomics_write_json_atomic(list(
     schema_version = "2.0",
     run_id = "a-t02",

@@ -179,6 +179,13 @@ triomics_lipidomics_derive <- function(se, params) {
 
 triomics_lipidomics_clr <- function(se, params) {
   scale <- triomics_meta(se)$scale
+  if (scale %in% c("log2", "clr_log2", "clr_ln")) {
+    triomics_lipid_abort(
+      "A_SCALE_DOUBLE_LOG",
+      "CLR cannot transform data that are already on a log2 or CLR scale.",
+      "transform"
+    )
+  }
   if (!identical(scale, "linear")) {
     triomics_lipid_abort(
       "A_SCALE_INPUT",
@@ -187,15 +194,40 @@ triomics_lipidomics_clr <- function(se, params) {
     )
   }
   operation <- params$operation
-  reference_features <- as.character(operation$reference_features)
+  triomics_lipid_require_text(operation$reference_set, "reference_set")
+  assay <- triomics_lipid_analysis_matrix(se)
+  reference_features <- if (!is.null(operation$reference_features)) {
+    as.character(operation$reference_features)
+  } else if (identical(operation$reference_set, "all_retained")) {
+    rownames(assay)
+  } else {
+    character()
+  }
   log_base <- operation$log_base
   zero_policy <- operation$zero_policy
   zero_value <- operation$zero_value
-  triomics_lipid_require_text(operation$reference_set, "reference_set")
-  assay <- triomics_lipid_analysis_matrix(se)
+  if (identical(zero_policy, "training_half_min")) {
+    if (identical(params$mode, "apply")) {
+      zero_value <- triomics_lipid_json_number(params$fitted_state$learned_parameters$lipid_clr$zero_value)
+      if (is.null(zero_value) || !is.finite(zero_value) || zero_value <= 0) {
+        triomics_lipid_abort("A_STATE_PARTIAL", "CLR apply state is missing frozen training_half_min zero_value.", "zero_policy")
+      }
+    } else {
+      mask_mat <- matrix(as.character(SummarizedExperiment::assay(se, "original_mask")),
+                         nrow = nrow(assay), dimnames = dimnames(assay))
+      zero_value <- triomics_shared_training_half_min(assay, mask_mat, params$training_unit_ids,
+                                                      key = "zero_policy", module = "profile_lipidomics")
+    }
+  }
   transformed <- triomics_lipid_clr_values(assay, reference_features, log_base, zero_policy, zero_value)
   if (identical(params$mode, "apply")) {
-    previous <- params$fitted_state$learned_parameters$lipid_clr$reference_hash
+    previous <- if (is.list(params$fitted_state) && is.list(params$fitted_state$learned_parameters) &&
+                    is.list(params$fitted_state$learned_parameters$lipid_clr)) {
+      params$fitted_state$learned_parameters$lipid_clr$reference_hash
+    } else NULL
+    if (is.null(previous) || !length(previous) || !is.character(previous[[1L]]) || is.na(previous[[1L]])) {
+      triomics_lipid_abort("A_STATE_PARTIAL", "CLR fit state is missing frozen reference_hash.", "reference_set")
+    }
     if (!identical(as.character(previous)[[1L]], transformed$reference_hash)) {
       triomics_lipid_abort("A_STATE_STALE", "The CLR reference set does not match the fit state.", "reference_set")
     }

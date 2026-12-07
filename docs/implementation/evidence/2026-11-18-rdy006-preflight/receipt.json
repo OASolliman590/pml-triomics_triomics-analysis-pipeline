@@ -1,0 +1,144 @@
+{
+  "candidate": "87ae7a2cdfdf9e835e56eac164bdddf715b48d8c",
+  "worker": "4a7efb424fc7ab17dc8b4981d0c37e88454f54d6",
+  "prior_candidate": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+  "archive_sha256": "284976dd4dc8f910fecd44552d3bf6d2aaef63fcd114a7744cc9ed6001de8002",
+  "archive_files": 1292,
+  "gates": {
+    "source": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0,
+      "elapsed_seconds": 338.372,
+      "exit_code": 0,
+      "counts_sha256": "5808ad3d3c7a5121dd68c220f65aee17bb36d2aa8f34072feb09389842dc01b1"
+    },
+    "installed": {
+      "tests": 40,
+      "passed": 606,
+      "failed": 0,
+      "errors": 0,
+      "warnings": 0,
+      "skipped": 0,
+      "native_fits": 0,
+      "elapsed_seconds": 291.362,
+      "exit_code": 0,
+      "counts_sha256": "4fb1fa918f604ab02e68a333ee5471e4800eb441bc2dda36c75d914ce5154225"
+    }
+  },
+  "qualified_clean_package_check": false,
+  "package_reservations": 0,
+  "package_attempts": 0,
+  "scientific_qualification_fits": 0,
+  "execution_audit_started": false,
+  "layout": {
+    "baseline": {
+      "test": "fresh standalone CLI enters no-fit plan and refuses unverified output volumes",
+      "passed": 2,
+      "failed": 1,
+      "error": false,
+      "warning": 0,
+      "skipped": false
+    },
+    "corrected": {
+      "test": "fresh standalone CLI enters no-fit plan and refuses unverified output volumes",
+      "passed": 3,
+      "failed": 0,
+      "error": false,
+      "warning": 0,
+      "skipped": false
+    }
+  },
+  "ownership": {
+    "outer_private_group_remaining_live_members": 0,
+    "owned_still_running_and_reparented": true,
+    "unrelated_survived_owned_cleanup": true,
+    "owned_exact_identity_stopped": true,
+    "unrelated_exact_child_reaped": true,
+    "witness_sha256": "13645f4e175cb1228ddaca72f5aafc4ce07b6b3f8cdf62c7dbbdffaf091491ec",
+    "worker_receipt_sha256": "dd26806c21eb43034bd0254f25a30d7f90e8304817fa493e1f1102e1429649d4",
+    "independent_receipt_sha256": "ad09424ed26329d60fd9533093bc25229183d6d4f19d33718eafc7184fbd51a2"
+  },
+  "diagnostic_replay": {
+    "product_cleanup_calls": 1,
+    "remaining_group_members": 0,
+    "receipt_sha256": "fabcb4e9f5100fd1d0d742f34f1087c26d93880a4dbf731509ca08b3e0197295"
+  },
+  "layout_audit": {
+    "commit": "87ae7a2cdfdf9e835e56eac164bdddf715b48d8c",
+    "verdict": "pass_for_layout_only",
+    "reviewer": "/root/rdy006_layout_astra",
+    "requested_model": "gpt-6.2-astra",
+    "requested_effort": "low",
+    "summary": "Fresh Astra approved integrating the test-only change. It verified the source fallback, explicit missing-file refusal, unchanged protocol bytes and unchanged CLI assertions. The separate RDY-006 execution audit remains pending."
+  },
+  "harmless_supervision": {
+    "summary": "The external prototype passed eight of ten harmless scenarios on its final run. These included a paused controller with failed log capture, a failed deadline guard, a stalled capture helper and a coordinator exception. Seven deliberately inconsistent cleanup records were rejected. The partial-log timeout and controller-loss fixtures missed their command-start wait, so their intended faults were untested on the final prototype. This is a partial preflight. A positive result for an earlier draft does not close either case.",
+    "scenarios": [
+      {
+        "name": "stalled-capture",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "zero",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "exit42",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "no-release",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "guard-loss",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "stalled-helper",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "timeout-partial",
+        "pass": false,
+        "error": "Harmless command did not launch."
+      },
+      {
+        "name": "parent-loss",
+        "pass": false,
+        "error": "Harmless command did not launch."
+      },
+      {
+        "name": "coordinator-error",
+        "pass": true,
+        "error": null
+      },
+      {
+        "name": "package-refusal",
+        "pass": true,
+        "error": null
+      }
+    ],
+    "supervisor_sha256": "f2695a39c368d21e412fa6ed0af4823a71cf1312b89704624d633f91c5fe8a7e",
+    "test_sha256": "fe335551ce1a3a8e0f4251940b1bcf0612b6c8f9000b2dd8a2e1047041d4d6e8",
+    "outcomes_sha256": "902f86c4af0d022ba8e0d444c380c25a76d8fe4ab0601ab6d851b6a0cab83903",
+    "negative_receipts_rejected": 7,
+    "final_suite_exit": 1,
+    "post_suite_readback_exit": 0,
+    "recorded_identities_absent": 63,
+    "group_readbacks_empty": 36,
+    "post_suite_readback_sha256": "c5d8a53448e5dd83e5aaea0e6b84fcf3471d4404d2df1eff8ca832ec0cdecd8c"
+  },
+  "test_file_count": 57
+}

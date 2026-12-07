@@ -651,6 +651,12 @@ triomics_d_ora_validate_protocol <- function(protocol, protocol_ref, analysis_id
                   "mapping_operation", "source_namespace", "taxon_id", "source_resolution",
                   "target_namespace", "set_family")
     if (identical(branch, "integration_selection")) required <- c(required, "integration_id")
+    if ("inter_gene_cor" %in% names(claim)) {
+      rho <- claim$inter_gene_cor
+      if (!identical(branch, "primary_statistics") || !is.numeric(rho) || length(rho) != 1L ||
+          !is.finite(rho) || rho < 0 || rho >= 1) abort("inter_gene_cor must be in [0, 1) for a primary claim.")
+      required <- c(required, "inter_gene_cor")
+    }
     if (!triomics_d_ora_json_object(claim, required) ||
         !all(vapply(c("analysis_id", "block_id", "source_branch", "claim_id", "mapping_resource_id",
                       "mapping_operation", "source_namespace", "taxon_id", "source_resolution",
@@ -866,6 +872,13 @@ triomics_d_ora_run_claim <- function(evidence, protocol_claim, protocol, protoco
     resolved_entities$universe, protocol_claim$set_family, resolved_entities$selected_ids,
     inventory, mapping = list(rule = as.character(protocol$mapping_rule), status = mapping_status)
   )
+  signed <- triomics_ora_signed_results(
+    resolved, resolved_entities$universe, protocol_claim$set_family, inventory,
+    list(rule = as.character(protocol$mapping_rule), status = mapping_status),
+    protocol_claim$inter_gene_cor %||% 0.01
+  )
+  family_result$directional <- signed$directional
+  family_result$cameraPR <- signed$cameraPR
   mapping_reason <- if (!identical(mapping_status, "compatible")) compatibility$reason_code else NULL
   inventory_reason <- if (!isTRUE(inventory$qualified)) "D_ORA_INVENTORY_UNQUALIFIED" else NULL
   claim_status <- if (identical(mapping_status, "compatible") && isTRUE(inventory$qualified)) {

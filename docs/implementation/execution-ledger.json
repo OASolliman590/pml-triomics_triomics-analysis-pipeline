@@ -37,42 +37,11 @@
   },
   "active_workers": [],
   "orchestration_control": {
-    "status": "readiness_active",
-    "last_reconciled": "2026-11-09T07:59:19.834264+00:00",
-    "active_handoffs": [
-      {
-        "id": "/root/readiness_c07_runner_luna",
-        "role": "Luna",
-        "requested_model": "gpt-6-luna",
-        "effort": "max",
-        "effective_settings_exposed": false,
-        "status": "running_initial_no_fit_checks",
-        "worktree": "/private/tmp/triomics-rdy002-c07-runner",
-        "base": "16077f5da5e7a757cf061ac94f28228dd23b077f",
-        "attempts": 1,
-        "repairs": 0,
-        "allowlist": [
-          "inst/qualification/run-c07-qualification.R",
-          "tests/testthat/test-RDY-002-c07-qualification.R"
-        ],
-        "next_transition": "Sol reviews immutable GREEN candidate; no fits before review",
-        "red_sol_receipt": "rdy002-sol-red/receipt.json",
-        "expanded_red": "worker reports 8 errors/8 tests; not independently rerun",
-        "dirty_diff": "tests/testthat/test-RDY-002-c07-qualification.R",
-        "native_fits": 0,
-        "transport_interruptions": [
-          {
-            "at": "2026-11-09T07:44:39.521880+00:00",
-            "message": "remote compact task stream disconnected; network error decoding body",
-            "disposition": "same worker resumed from persisted files; no new implementation or repair attempt"
-          }
-        ],
-        "runner_written": true,
-        "worker_checkpoint": "about1000lines, tests not yet run at message; expanded initial RED11 missingrunnererrors, workerreported only"
-      }
-    ],
+    "status": "rdy006_package_stopped",
+    "last_reconciled": "2026-11-19T12:42:20.296970+00:00",
+    "active_handoffs": [],
     "protocol_ref": "docs/implementation/ORCHESTRATION_CONTROL.md",
-    "disposition": "SSD restored with expected Git states. Same RDY002 initial Luna active; no fits. Local study structure review terminal/Sol-reviewed. RDY004 documentation candidate integrated as proposal and initial audit active; no enrichment or qualification.",
+    "disposition": "Resume from this timeout receipt and its preserved partial logs when deciding how to complete package verification. Any second package command requires a new execution allowance.",
     "current_gate": {
       "candidate": "2f8c83727be9f693d0e60457024edc55474c006b",
       "package": "Status: OK",
@@ -3965,7 +3934,7 @@
       "snapshot_commit": "542a7b4",
       "implementation_commit": "bded42a",
       "integration_commit": "9cd36fe",
-      "review_scope": "B-T08 AC1\u2013AC4, 139-assertion suite, public synthetic CLI, registration, integration drift, fixed families, fail-closed handling and privacy",
+      "review_scope": "B-T08 AC1–AC4, 139-assertion suite, public synthetic CLI, registration, integration drift, fixed families, fail-closed handling and privacy",
       "allowed_next_transition": "PASS permits Sol to mark B-T08 accepted and immediately dispatch B-T07; findings preserve the dependency block and require an authorized bounded resolution",
       "disposition": "This review reconciles missing acceptance evidence only; it does not reset B-T08 implementation counters or authorize code changes."
     },
@@ -7592,6 +7561,65 @@
       "all_owned_gate_processes_terminal": true,
       "G9": "released",
       "new_packet_started": false
+    },
+    {
+      "at": "2026-11-17T17:10:29.545554+00:00",
+      "event": "C07_new_bounded_cycle_authorized",
+      "base": "2a9c409d037b22a2d5faa206a84ca3a4ea27f25e",
+      "record": "docs/implementation/change-records/RDY-002-cycle-20261117.md",
+      "old_attempts_preserved": true,
+      "Stage_D_unchanged": true
+    },
+    {
+      "event": "c07_20261117_initial_red_repair1_authorized",
+      "date": "2026-11-17",
+      "candidate": "3924e0971b4cd674a0e89bc8c97b46216e86d8cd",
+      "review_ref": "docs/implementation/reviews/2026-11-17-c07-initial-review.md",
+      "native_fits": 0,
+      "package_attempts": 0,
+      "prior_attempts_preserved": true
+    },
+    {
+      "event": "c07_scoped_source_and_installed_gate_passed",
+      "candidate": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+      "review_ref": "docs/implementation/reviews/2026-11-18-c07-process-records.md",
+      "package_attempts": 0,
+      "scientific_fits": 0
+    },
+    {
+      "event": "rdy006_preflight_withheld_package_reservation",
+      "candidate": "87ae7a2cdfdf9e835e56eac164bdddf715b48d8c",
+      "receipt": "docs/implementation/evidence/2026-11-18-rdy006-preflight/receipt.json",
+      "package_attempts": 0
+    },
+    {
+      "event": "rdy006_detached_cycle_close",
+      "candidate": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+      "package_attempts": 0,
+      "receipt_ref": "docs/implementation/evidence/2026-11-18-rdy006-detached-ownership/receipt.json"
+    },
+    {
+      "event": "rdy006_single_package_disposition",
+      "candidate": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+      "package_attempts": 1,
+      "receipt_ref": "docs/implementation/evidence/2026-11-19-rdy006-clean-package/receipt.json"
+    },
+    {
+      "event": "descriptive_exported_feature_pca_publication",
+      "candidate": "103f8dae367a7f3751892d6888aef18583a66794",
+      "worker": "exported_pca_implementation",
+      "reviewer": "exported_pca_audit",
+      "audit_pass": true,
+      "status": "integrated",
+      "focused_assertions": 654,
+      "report_renderer": {
+        "candidate": "8a3f361edddc185cd2abfbc46154ff2b06d52369",
+        "worker": "exported_report_render",
+        "reviewer": "exported_report_review",
+        "audit_pass": true,
+        "focused_assertions": 191
+      },
+      "receipt_ref": "docs/implementation/reviews/2026-11-23-exported-feature-pca.md"
     }
   ],
   "packets": {
@@ -10078,9 +10106,9 @@
   "readiness_programme": {
     "goal_ref": "docs/implementation/readiness/GOAL.md",
     "baseline_record": "29ba7d75170a428860a36723847a085115ed2080",
-    "status": "blocked_after_rdy002_repair_cap",
-    "current_scope": "RDY002 closed blocked after repair2; readiness programme unfinished",
-    "scope_ref": "docs/implementation/change-records/RDY-001-frozen-spec-reconciliation.md",
+    "status": "rdy006_package_stopped",
+    "current_scope": "The single approved package attempt ended without acceptance.",
+    "scope_ref": "docs/implementation/readiness/RDY-006-regression-verification-budget-proposal.md",
     "accepted_M7_M8_M9_unchanged": true,
     "G7_G8_G9": "released",
     "attempts": {
@@ -10134,7 +10162,7 @@
         "inst/qualification/run-c07-qualification.R",
         "tests/testthat/test-RDY-002-c07-qualification.R"
       ],
-      "status": "cycle_closed_blocked_final_repair2_rejected",
+      "status": "scoped_software_verification_passed_scientific_qualification_pending",
       "corrected_scope_commit": "b99fa2174fad126bffb94ee14439d83a26e5e1ff",
       "focused_scope_audit": "pass",
       "red_tests": {
@@ -10209,7 +10237,12 @@
         "native_fit_basis": "focused no-fit behavioral suite only; no qualification execution"
       },
       "remaining_repairs": 0,
-      "next_transition": "Explicitly authorized new bounded cycle for three final findings; preserve attempts and zero native-fit status"
+      "next_transition": "RDY-006 package supervision prerequisites and separate audit",
+      "current_cycle_ref": "RDY-002-PROBE-PUBLICATION-20261118",
+      "latest_cycle_status": "integrated_scoped_software_gate_passed",
+      "latest_candidate": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+      "latest_review_ref": "docs/implementation/reviews/2026-11-18-c07-process-records.md",
+      "historical_initial_runner_status": "cycle_closed_blocked_final_repair2_rejected"
     },
     "RDY-003": {
       "status": "declaration_audited_applied_and_read_back",
@@ -10272,12 +10305,401 @@
       ],
       "attempts": 1,
       "repairs": 1,
-      "next_transition": "fresh Astra pending final immutable candidate and concrete package supervisor/preflight evidence; no execution",
+      "next_transition": "Resume from this timeout receipt and its preserved partial logs when deciding how to complete package verification. Any second package command requires a new execution allowance.",
       "commit": "dc1c45725444a7096b5c4162d482591cbbe6acb1",
       "integration_commit": "e4f2ff28058ecda14adfb433b42d5014968d7621",
       "proposal_sha256": "fc0834ea003a312ca26f1258aa53f13bb85180da680658031109e875e867ec98",
       "reason": "RDY003 requires independent no-fit tests plus clean-archive package check; remove unnecessary unspent full-source command from unaudited proposal",
       "native_fits": 0
+    },
+    "RDY-002-CYCLE-20261117": {
+      "status": "closed_blocked_final_astra_rejected",
+      "base": "2a9c409d037b22a2d5faa206a84ca3a4ea27f25e",
+      "record": "docs/implementation/change-records/RDY-002-cycle-20261117.md",
+      "attempts": {
+        "initial": 1,
+        "repairs": 2,
+        "max_repairs": 2,
+        "astra_initial": 1,
+        "astra_focused": 0,
+        "max_astra_focused": 1
+      },
+      "prior_cycle_preserved": true,
+      "native_fits": 0,
+      "package_attempts": 0,
+      "active_workers": [],
+      "candidate": "0e617ae28a83c41a413d1e41f935b60390dd3b4f",
+      "review_ref": "docs/implementation/reviews/2026-11-18-c07-bounded-cycle-close.md",
+      "initial_verdict": "changes_required",
+      "sol_independent_initial": {
+        "status": "stalled_stopped",
+        "exit_code": -15,
+        "elapsed_seconds": 2178.431792974472,
+        "counts": null,
+        "warnings": null,
+        "cleanup_verified": true,
+        "native_fits": 0
+      },
+      "initial_worker_counts": {
+        "tests": 29,
+        "pass": 332,
+        "fail": 24,
+        "error": 0,
+        "warn": 0,
+        "skip": 0
+      },
+      "review_gates": {
+        "RDY-006_pre_execution": {
+          "initial": 0,
+          "focused": 0,
+          "max_initial": 1,
+          "max_focused": 1,
+          "status": "awaiting_immutable_candidate_and_supervisor_proof"
+        },
+        "C07_final_acceptance": {
+          "initial": 1,
+          "focused": 0,
+          "max_initial": 1,
+          "max_focused": 1,
+          "status": "audit_pass_no",
+          "report": "docs/implementation/reviews/2026-11-18-c07-final-astra-audit.md"
+        }
+      },
+      "external_supervisor_preparation": {
+        "status": "static_review_changes_required",
+        "findings": [
+          "SUP-01",
+          "SUP-02",
+          "SUP-03"
+        ],
+        "executed": false,
+        "native_fits": 0,
+        "package_attempts": 0
+      },
+      "repair1": {
+        "worker_counts": {
+          "tests": 31,
+          "pass": 436,
+          "fail": 23,
+          "error": 1,
+          "warn": 0,
+          "skip": 0
+        },
+        "sol_targeted_counts": {
+          "tests": 1,
+          "pass": 25,
+          "fail": 6,
+          "error": 1,
+          "warn": 0,
+          "skip": 0
+        },
+        "verdict": "original findings addressed; new supervision verification and CLI unwind blockers remain",
+        "native_fits": 0
+      },
+      "repair2": {
+        "mode": "source",
+        "R": "4.6.1",
+        "tests": 34,
+        "passed": 542,
+        "failed": 0,
+        "errors": 0,
+        "warnings": 0,
+        "skipped": 0,
+        "native_fits": 0,
+        "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+        "elapsed_seconds": 95.931,
+        "commit": "0e617ae28a83c41a413d1e41f935b60390dd3b4f",
+        "worker_counts": {
+          "mode": "source",
+          "R": "4.6.1",
+          "tests": 34,
+          "passed": 542,
+          "failed": 0,
+          "errors": 0,
+          "warnings": 0,
+          "skipped": 0,
+          "native_fits": 0,
+          "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+          "elapsed_seconds": 96.56
+        },
+        "sol_source_counts": {
+          "mode": "source",
+          "R": "4.6.1",
+          "tests": 34,
+          "passed": 542,
+          "failed": 0,
+          "errors": 0,
+          "warnings": 0,
+          "skipped": 0,
+          "native_fits": 0,
+          "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+          "elapsed_seconds": 95.931
+        },
+        "sol_installed_first_unqualified": {
+          "mode": "installed",
+          "R": "4.6.1",
+          "tests": 34,
+          "passed": 534,
+          "failed": 8,
+          "errors": 0,
+          "warnings": 0,
+          "skipped": 0,
+          "native_fits": 0,
+          "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+          "elapsed_seconds": 54.697
+        },
+        "sol_installed_bound_counts": {
+          "mode": "installed",
+          "R": "4.6.1",
+          "tests": 34,
+          "passed": 542,
+          "failed": 0,
+          "errors": 0,
+          "warnings": 0,
+          "skipped": 0,
+          "native_fits": 0,
+          "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+          "elapsed_seconds": 54.74
+        },
+        "remaining_finding": "C07-R2-SOL-01",
+        "astra_finding": "C07-ASTRA-FINAL-01",
+        "controlled_reproduction": true,
+        "verdict": "changes_required"
+      },
+      "close_receipt": "docs/implementation/evidence/2026-11-18-c07-bounded-cycle/receipt.json",
+      "product_integrated": false,
+      "remaining_repairs": 0,
+      "next_transition": "New explicit bounded-cycle authorization for diagnostic-independent cleanup; preserve this exhausted history"
+    },
+    "RDY-002-LOG-CLEANUP-20261118": {
+      "base": "0e617ae",
+      "status": "scoped_fix_verified_integration_blocked_source_readiness",
+      "active_workers": [],
+      "attempts": {
+        "initial": 1,
+        "repairs": 0,
+        "astra_initial": 1,
+        "astra_focused": 0
+      },
+      "candidate": "ae402331bd86756bfe198f40b1079f2895106b6a",
+      "source_tests": {
+        "tests": 36,
+        "pass": 508,
+        "fail": 1,
+        "error": 5,
+        "warn": 0,
+        "skip": 0
+      },
+      "installed_tests": {
+        "tests": 36,
+        "pass": 569,
+        "fail": 0,
+        "error": 0,
+        "warn": 0,
+        "skip": 0
+      },
+      "review_ref": "docs/implementation/reviews/2026-11-18-c07-diagnostic-cleanup.md",
+      "receipt": "docs/implementation/evidence/2026-11-18-c07-diagnostic-cleanup/receipt.json",
+      "integration": false,
+      "native_fits": 0,
+      "package_attempts": 0,
+      "astra_scoped_verdict": "C07-ASTRA-FINAL-01 fixed",
+      "next_transition": "Investigate source-mode startup before readiness; preserve accepted diagnostic repair evidence."
+    },
+    "RDY-002-SOURCE-STARTUP-20261118": {
+      "base": "ae40233",
+      "status": "startup_scope_passed_source_gate_blocked_separate_probe",
+      "attempts": {
+        "initial": 1,
+        "repairs": 2,
+        "astra_initial": 1,
+        "astra_focused": 1
+      },
+      "active_workers": [],
+      "initial_worker": "42e12a3",
+      "repair_worker": "e8ced17",
+      "candidate": "ad182b8615eaeae74d7182b4d1e71d30850d1045",
+      "initial_snapshot": "f627bad",
+      "initial_scope_audit": {
+        "snapshot": "30b671ee444841f810d4f299eae9346a3fabd114",
+        "reviewer": "/root/c07_source_startup_astra",
+        "static_verdict": "pass",
+        "runtime_condition": "source/installed and witness green; source positive no-fit probe expired after release"
+      },
+      "intermediate_verification": {
+        "candidate": "30b671e",
+        "source": {
+          "pass": 567,
+          "fail": 7,
+          "error": 0,
+          "warn": 0,
+          "skip": 0
+        },
+        "installed": {
+          "pass": 574,
+          "fail": 0,
+          "error": 0,
+          "warn": 0,
+          "skip": 0
+        },
+        "prior_witness_exit": 0
+      },
+      "ruling": "The standalone no-fit test helper mixed package initialization with payload execution. Bound startup independently and preserve the 30-second payload guard and all frozen fit budgets.",
+      "repair2_worker": "f7e91e3",
+      "final_source": {
+        "tests": 39,
+        "pass": 586,
+        "error": 1,
+        "fail": 0,
+        "warn": 0,
+        "skip": 0,
+        "error_test": "the host supervisor reaps a parent-abandoned dummy process tree"
+      },
+      "final_installed": {
+        "mode": "installed",
+        "R": "4.6.1",
+        "tests": 39,
+        "passed": 594,
+        "failed": 0,
+        "errors": 0,
+        "warnings": 0,
+        "skipped": 0,
+        "native_fits": 0,
+        "native_fit_basis": "Focused no-fit C07 runner tests; injected fit/evaluator fakes refuse before any scientific fit",
+        "elapsed_seconds": 204.125
+      },
+      "focused_audit": "pass for startup repair; source gate blocked on separate metadata.rds error",
+      "witness_exit": 0,
+      "package_attempts": 0,
+      "native_fits": 0
+    },
+    "RDY-002-PROBE-PUBLICATION-20261118": {
+      "base": "ad182b8615eaeae74d7182b4d1e71d30850d1045",
+      "reason": "The dummy parent-loss coordinator writes metadata.rds directly to its final name. The reader observed a partial file. The same write predates startup work at 0e617ae.",
+      "attempts": {
+        "initial": 1,
+        "repairs": 0,
+        "astra_initial": 1
+      },
+      "active_workers": [],
+      "native_fits": 0,
+      "package_attempts": 0,
+      "status": "integrated_scoped_software_gate_passed",
+      "worker": "0a9bb808fc54b66a8d777edfd81d3b9c909ce3c5",
+      "candidate": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+      "archive_sha256": "dce3ae802f01394a0a4235e572cf6a7db692d9bab8dea228cf4e3e6ce65a487c",
+      "worker_regression": {
+        "baseline_pass": 2,
+        "baseline_fail": 5,
+        "candidate_pass": 12,
+        "retained_probe_pass": 8
+      },
+      "audit": "pass",
+      "source": {
+        "tests": 40,
+        "passed": 606,
+        "failed": 0,
+        "errors": 0,
+        "warnings": 0,
+        "skipped": 0,
+        "native_fits": 0,
+        "elapsed_seconds": 210.677,
+        "exit_code": 0,
+        "counts_sha256": "0f5940e31a7bca48c54b5b5b61de512334b4a731b051038d5ceb2c06d2955607",
+        "command_record_sha256": "9b408bf6bdce04bc1b2ced3c980ad08437d478648265245147938f6618a886ec",
+        "namespace_record_sha256": "2e99cfc864175f6c8e1179c27130e12aa26183e7e228b4a0596c0ca409dcee89"
+      },
+      "installed": {
+        "tests": 40,
+        "passed": 606,
+        "failed": 0,
+        "errors": 0,
+        "warnings": 0,
+        "skipped": 0,
+        "native_fits": 0,
+        "elapsed_seconds": 135.764,
+        "exit_code": 0,
+        "counts_sha256": "0a598448e41527b53389386316c5a826039ce028f7ce460cf71845fb7eee9f8c",
+        "command_record_sha256": "0ba9d3201576f9115845e8ccb8cd320060488b37792ead182219724f9c855b42",
+        "namespace_record_sha256": "5c4820812f2398726718858ad9eb7489d5f771e3d80a0871dc5421d8b7ce734e"
+      },
+      "review_ref": "docs/implementation/reviews/2026-11-18-c07-process-records.md",
+      "receipt_ref": "docs/implementation/evidence/2026-11-18-c07-process-records/receipt.json",
+      "next_transition": "RDY-006 package supervision prerequisites and separate audit"
+    },
+    "RDY-006-preflight-31dfa02": {
+      "status": "blocked_external_supervision",
+      "candidate": "31dfa02158795a7323a7cce25f80967d549ddb1c",
+      "package_attempts": 0,
+      "active_workers": [],
+      "proposal": "docs/implementation/readiness/RDY-006-regression-verification-budget-proposal.md",
+      "packaged_layout_red": {
+        "test": "fresh standalone CLI enters no-fit plan and refuses unverified output volumes",
+        "pass": 2,
+        "fail": 1,
+        "error": 0,
+        "warn": 0,
+        "skip": 0
+      },
+      "static_inventory": {
+        "worker": "/root/rdy006_inventory_terra",
+        "archive_files": 1290,
+        "packaged_tests_projection": 57,
+        "status": "complete_static_projection",
+        "package_executed": false
+      },
+      "containment": {
+        "status": "failed_with_harmless_process",
+        "receipt_sha256": "dd26806c21eb43034bd0254f25a30d7f90e8304817fa493e1f1102e1429649d4",
+        "outer_group_members": 0,
+        "owned_child_alive": true,
+        "later_exact_cleanup_verified": true
+      },
+      "layout_candidate": "87ae7a2cdfdf9e835e56eac164bdddf715b48d8c",
+      "execution_audit_started": false,
+      "layout_worker": "4a7efb424fc7ab17dc8b4981d0c37e88454f54d6",
+      "layout_review": "pass_for_layout_only",
+      "review_ref": "docs/implementation/reviews/2026-11-18-rdy006-preflight.md",
+      "receipt_ref": "docs/implementation/evidence/2026-11-18-rdy006-preflight/receipt.json"
+    },
+    "RDY-006-detached-6f78ac5": {
+      "base": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+      "package_reservations": 0,
+      "package_attempts": 0,
+      "external_supervisor_initial": 1,
+      "repairs": 1,
+      "prior_attempts_preserved": true,
+      "phase": "closed",
+      "active_workers": [],
+      "archive_sha256": "4c681babd3228f8a0abfe9d85607dac511cfcc88faab6994f8ff63eb1e11d7c6",
+      "review_freeze_sha256": "13f5aa7b6aba2aecfd927282429c842ca05fdc86a02145e25c0de16e4e30ee57",
+      "kernel_cases": 6,
+      "cooperative_cases": 15,
+      "source_assertions": 606,
+      "installed_assertions": 606,
+      "execution_audit_initial": 1,
+      "focused_rereviews": 1,
+      "initial_execution_audit": false,
+      "final_tool_freeze_sha256": "e9757bbb0af265de5a41ce41a09a5d13ddcffd2d3f447f198cafca245e789ecf",
+      "execution_audit": true,
+      "repair_audit": true,
+      "disposition": "Execution audit passed. Capacity unavailable. Package attempts 0 of 1.",
+      "receipt_ref": "docs/implementation/evidence/2026-11-18-rdy006-detached-ownership/receipt.json",
+      "review_ref": "docs/implementation/reviews/2026-11-18-rdy006-detached-ownership.md"
+    },
+    "RDY-006-package-6f78ac5": {
+      "source_commit": "6f78ac5de93047d6238e4ac2dd9590b5bb28e710",
+      "authorization_record": "28017a7",
+      "review_snapshot_sha256": "e9757bbb0af265de5a41ce41a09a5d13ddcffd2d3f447f198cafca245e789ecf",
+      "execution_audit": "pass",
+      "phase": "package_stopped",
+      "charged_commands": 1,
+      "additional_attempts_allowed": 0,
+      "accepted": false,
+      "package_status_lines": [],
+      "testthat_counts": null,
+      "receipt_ref": "docs/implementation/evidence/2026-11-19-rdy006-clean-package/receipt.json",
+      "review_ref": "docs/implementation/reviews/2026-11-19-rdy006-clean-package.md"
     }
   }
 }

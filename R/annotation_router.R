@@ -69,7 +69,10 @@ triomics_d_find_b_claim <- function(bundle, nomination) {
   resolved <- triomics_d_resolve_primary_nomination(
     bundle$b$block_results, bundle$b$family_ledger, nomination, bundle$analysis_id
   )
-  list(tested_rows = resolved$claim$rows, family = resolved$family_record$family,
+  list(tested_row = resolved$row,
+       claim_ref = list(block_id = nomination$result_ref$block_id, claim_id = nomination$result_ref$claim_id,
+                        n_tested = length(resolved$claim$rows)),
+       family = resolved$family_record$family,
        family_record = resolved$family_record)
 }
 
@@ -90,7 +93,8 @@ triomics_d_nomination_evidence <- function(bundle, nomination) {
   )
   if (identical(as.character(nomination$source_branch), "primary_statistics")) {
     tested <- triomics_d_find_b_claim(bundle, nomination)
-    selection$tested_rows <- tested$tested_rows
+    selection$tested_row <- tested$tested_row
+    selection$claim_ref <- tested$claim_ref
     selection$family <- tested$family
     selection$family_record <- tested$family_record
   } else {
@@ -382,6 +386,7 @@ triomics_d_generation_inventory <- function(generation) {
       if (is.na(info$isdir)) {
         triomics_d_abort("D_OUTPUT_PATH_UNSAFE", "A D generation contains an unreadable path.", relative)
       }
+      if (!isTRUE(info$isdir) && triomics_is_os_sidecar(child)) next
       if (isTRUE(info$isdir)) {
         directories <<- c(directories, relative)
         visit(child, relative)

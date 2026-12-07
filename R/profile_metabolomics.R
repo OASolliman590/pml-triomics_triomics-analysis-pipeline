@@ -4,7 +4,7 @@
 # names but are unavailable in v2 until an authoritative qualification route exists.
 
 triomics_metabolomics_supported_methods <- function() {
-  c("identity", "none", "prevalence", "log2", "pqn", "training_median")
+  c("identity", "none", "prevalence", "log2", "clr", "pqn", "training_median")
 }
 
 triomics_metabolomics_imputation_description <- function(method) {
@@ -53,7 +53,7 @@ triomics_metabolomics_lane_decision <- function(operation) {
     return(list(status = "fit_apply", reason = "supported"))
   }
   if (method %in% c(
-    "median_shift", "vsn", "minprob", "qrilc", "clr", "sample_amount",
+    "median_shift", "vsn", "minprob", "qrilc", "sample_amount",
     "internal_standard", "class_sum", "weighted_carbons", "weighted_double_bonds",
     "molar_fraction", "saturated_unsaturated_ratio"
   )) {
@@ -89,6 +89,8 @@ triomics_metabolomics_operations <- function(filter_method = "none", transform =
                                              normalise = "none", impute = "none",
                                              min_observed = NULL, prevalence = NULL,
                                              zero_policy = "error", zero_value = NULL,
+                                             reference_set = NULL, reference_features = NULL,
+                                             log_base = NULL,
                                              reference = NULL, reference_file = NULL,
                                              scope = "global", stratum = NULL,
                                              selection_policy = NULL,
@@ -112,7 +114,8 @@ triomics_metabolomics_operations <- function(filter_method = "none", transform =
     list(stage = "derive", method = derive),
     list(
       stage = "transform", method = transform, zero_policy = zero_policy,
-      zero_value = zero_value, defer_until_pqn = defer
+      zero_value = zero_value, reference_set = reference_set,
+      reference_features = reference_features, log_base = log_base, defer_until_pqn = defer
     ),
     list(
       stage = "normalise", method = normalise, reference = reference,
@@ -404,6 +407,16 @@ triomics_metabolomics_filter <- function(se, params) {
 triomics_metabolomics_transform <- function(se, params) {
   method <- params$operation$method
   if (identical(method, "none")) return(triomics_shared_transform(se, params))
+  if (identical(method, "clr")) {
+    if (isTRUE(params$operation$defer_until_pqn)) {
+      triomics_abort(
+        "A_SCALE_INPUT", "CLR cannot be deferred until after PQN.",
+        key = "transform", module = "profile_metabolomics", stage = "A",
+        remediation = "Choose PQN+log2 or CLR+none, not CLR with PQN."
+      )
+    }
+    return(triomics_shared_transform(se, params))
+  }
   if (!is.character(method) || length(method) != 1L || !identical(method, "log2")) {
     triomics_metabolomics_refuse_operation(params$operation)
   }
@@ -412,9 +425,9 @@ triomics_metabolomics_transform <- function(se, params) {
   if (!defer && is.list(fitted) && isTRUE(fitted$learned_parameters$pqn$then_log2)) defer <- TRUE
   if (!defer) return(triomics_shared_transform(se, params))
   scale <- triomics_meta(se)$scale
-  if (identical(scale, "log2")) {
+  if (scale %in% c("log2", "clr_log2", "clr_ln")) {
     triomics_abort(
-      "A_SCALE_DOUBLE_LOG", "log2 cannot be applied to data that is already on the log2 scale.",
+      "A_SCALE_DOUBLE_LOG", "Deferred log2 requires data that have not already been log-transformed.",
       key = "transform", module = "profile_metabolomics", stage = "A",
       remediation = "Keep the declared input scale. PQN log2 runs once, after the linear quotient."
     )

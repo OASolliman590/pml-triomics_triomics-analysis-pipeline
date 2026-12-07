@@ -334,3 +334,65 @@ triomics_ora_resolve_claim <- function(evidence_bundle, claim_spec) {
     nomination_feature_keys = nomination_feature_keys
   )
 }
+
+triomics_ora_signed_results <- function(resolved, universe, sets, inventory, mapping, rho) {
+  missing <- function(status, reason) list(status = status, reason = reason)
+  if (!identical(resolved$source_branch, "primary_statistics")) {
+    na <- missing("not_applicable", "Integration selection has no signed contrast.")
+    return(list(directional = na, cameraPR = na))
+  }
+  if (!isTRUE(inventory$qualified) || !identical(mapping$status, "compatible")) {
+    na <- missing("unavailable", "A qualified measured universe and compatible mapping are required.")
+    return(list(directional = na, cameraPR = na))
+  }
+  inc <- universe$included
+  keys <- vapply(inc, `[[`, character(1), "feature_key")
+  entity <- vapply(inc, `[[`, character(1), "entity_id")
+  rows <- resolved$producer_rows[keys]
+  scalar <- function(value) {
+    if (is.numeric(value) && length(value) == 1L && is.finite(value)) as.numeric(value) else NA_real_
+  }
+  effect <- vapply(rows, function(row) scalar(row$effect), numeric(1))
+  if (!any(is.finite(effect))) {
+    na <- missing("not_applicable", "No signed scalar contrast is available.")
+    return(list(directional = na, cameraPR = na))
+  }
+  discordant <- intersect(entity[which(effect > 0)], entity[which(effect < 0)])
+  directional_universe <- universe
+  directional_universe$ids <- setdiff(universe$ids, discordant)
+  directional <- list(status = "available", discordant_entity_count = length(discordant))
+  nominated <- keys %in% resolved$nomination_feature_keys
+  for (direction in c("up", "down")) {
+    sign_matches <- if (direction == "up") effect > 0 else effect < 0
+    selected <- setdiff(unique(entity[which(nominated & sign_matches)]), discordant)
+    directional[[direction]] <- if (length(selected) && setequal(selected, directional_universe$ids)) {
+      missing("unavailable", "The selected list covers the entire signed background.")
+    } else {
+      triomics_ora_family(directional_universe, sets, selected, inventory, mapping)
+    }
+  }
+
+  is_t <- vapply(rows, function(row) identical(row$statistic_name, "moderated_t"), logical(1))
+  stat <- vapply(rows, function(row) scalar(row$statistic), numeric(1))
+  ranked <- which(is_t & is.finite(stat))
+  ranked <- ranked[order(-abs(stat[ranked]), keys[ranked], method = "radix")]
+  ranked <- ranked[!duplicated(entity[ranked])]
+  scores <- stats::setNames(stat[ranked], entity[ranked])
+  indices <- lapply(sets, function(set) which(names(scores) %in% set$members))
+  names(indices) <- vapply(sets, `[[`, character(1), "set_id")
+  use <- vapply(sets, `[[`, logical(1), "eligible") & lengths(indices) > 0L & lengths(indices) < length(scores)
+  camera <- list(status = "unavailable", inter_gene_cor = rho, na_statistic_count = sum(is_t & !is.finite(stat)),
+                 n_statistics = length(scores), sets = list())
+  if (length(scores) >= 3L && any(use) && length(unique(scores)) > 1L) {
+    fit <- limma::cameraPR(scores, indices[use], inter.gene.cor = rho, directional = TRUE, sort = FALSE)
+    finite <- which(is.finite(fit$PValue))
+    adjusted <- stats::p.adjust(fit$PValue[finite], method = "BH")
+    camera$sets <- lapply(seq_along(finite), function(i) {
+      j <- finite[[i]]
+      list(set_id = rownames(fit)[[j]], direction = as.character(fit$Direction[[j]]),
+           p = fit$PValue[[j]], q = adjusted[[i]])
+    })
+    if (length(camera$sets)) camera$status <- "available"
+  }
+  list(directional = directional, cameraPR = camera)
+}

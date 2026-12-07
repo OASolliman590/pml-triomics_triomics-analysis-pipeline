@@ -442,7 +442,9 @@ testthat::test_that("D-T01 routes B and C nominations by molecular identity and 
   testthat::expect_setequal(vapply(routed$routes$lipid_ontology$nominations, `[[`, character(1), "feature_key"), d_t01_key("lipid_a"))
   testthat::expect_identical(routed$routes$gene_reaction$nominations[[1]]$source_branch, "primary_statistics")
   testthat::expect_identical(routed$routes$lipid_ontology$nominations[[1]]$source_branch, "integration_selection")
-  testthat::expect_length(routed$routes$gene_reaction$nominations[[1]]$evidence$tested_rows, 2L)
+  evidence <- routed$routes$gene_reaction$nominations[[1]]$evidence
+  testthat::expect_identical(evidence$tested_row$feature_key, d_t01_key("gene_a"))
+  testthat::expect_identical(evidence$claim_ref$n_tested, 2L)
   testthat::expect_identical(routed$routes$gene_reaction$nominations[[1]]$evidence$family$member_ids,
                              list(d_t01_key("gene_a"), d_t01_key("gene_b")))
   testthat::expect_true("selection_value" %in% names(routed$routes$gene_reaction$nominations[[1]]$evidence$nomination))
@@ -1016,7 +1018,7 @@ testthat::test_that("D-T01 refuses stale paired signs and preserves the old poin
   on.exit(unlink(stale_path, force = TRUE), add = TRUE)
   writeLines(stale_config_text, stale_path, useBytes = TRUE)
 
-  stale_run <- d_t01_cli_run(stale_path, "D", output_root)
+  stale_run <- d_t01_cli_run_files(stale_path, "D", output_root)
   testthat::expect_false(identical(stale_run$status, 0L),
                          info = paste(stale_run$output, collapse = "\n"))
   testthat::expect_true(any(grepl("D_LINEAGE_MISMATCH", stale_run$output, fixed = TRUE)),

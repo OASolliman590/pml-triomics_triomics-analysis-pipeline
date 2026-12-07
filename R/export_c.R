@@ -1759,7 +1759,8 @@ triomics_c06_write_handoff <- function(handoff, output_root, config_sha256,
   on.exit({
     if (!finalized) {
       if (length(written_paths)) unlink(written_paths, force = TRUE)
-      if (d_root_created && dir.exists(d_root) && !length(list.files(d_root, all.files = TRUE, no.. = TRUE))) {
+      if (d_root_created && dir.exists(d_root) &&
+          !length(triomics_filter_os_sidecars(list.files(d_root, all.files = TRUE, no.. = TRUE), root = d_root))) {
         unlink(d_root, recursive = TRUE, force = TRUE)
       }
     }

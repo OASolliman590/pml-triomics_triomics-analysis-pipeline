@@ -127,16 +127,24 @@ triomics_b_identity_preparation <- function(config) {
     for (block in config$blocks) {
       if (!block$block_id %in% block_ids) next
       prep <- block$preprocessing
-      identity <- !is.null(prep) &&
-        identical(prep$context_id, context) &&
+      common_context <- !is.null(prep) && identical(prep$context_id, context)
+      identity <- common_context &&
         identical(prep$transform$method, "none") &&
         identical(prep$normalisation$method, "none") &&
         identical(prep$imputation$method, "none") &&
         triomics_b_empty(prep$derive)
-      if (!identity) {
+      clr <- common_context &&
+        identical(prep$transform$method, "clr") &&
+        !is.null(block$profile) && block$profile %in% c("proteomics", "metabolomics", "lipidomics") &&
+        (is.null(prep$filter$scope) || identical(prep$filter$scope, "global")) &&
+        is.null(prep$filter$stratum) &&
+        triomics_b_empty(prep$derive) &&
+        identical(prep$normalisation$method, "none") &&
+        identical(prep$imputation$method, "none")
+      if (!identity && !clr) {
         triomics_b_abort(
           "B_DESIGN_PREPARATION",
-          "Stage B reads the declared measurement matrix and does not refit preparation.",
+          "Stage B accepts raw identity input or same-run Stage A CLR with the native global filter; other preparation operations are unsupported here.",
           key = "preprocessing"
         )
       }
@@ -443,6 +451,9 @@ triomics_execute_stage_b <- function(config_path, output) {
   }
   config <- triomics_read_config(config_path)
   triomics_b_identity_preparation(config)
+  if (length(config$analyses) != 1L) {
+    triomics_b_abort("B_DESIGN_UNSUPPORTED", "This lane writes one analysis envelope.", key = "analyses")
+  }
   source_files <- triomics_b_provenance_source_files(config, config_path)
   ingested <- triomics_ingest_configured_study(config, config_path)
   captured_source_hashes <- stats::setNames(
@@ -457,32 +468,68 @@ triomics_execute_stage_b <- function(config_path, output) {
                        "Rerun Stage B with unchanged source bytes; provenance cannot rebind a changed input.")
     }
   }
-  n_fits <- 0L
-  for (analysis in config$analyses) {
-    block_ids <- triomics_b_characters(analysis$block_ids, "block_ids")
-    n_features <- sum(vapply(block_ids, function(block_id) {
-      nrow(ingested$assays[[block_id]])
-    }, integer(1)))
-    n_fits <- n_fits + as.integer(n_features) * as.integer(length(analysis$statistics$contrasts))
+  clr_block_ids <- intersect(
+    as.character(unlist(config$analyses[[1L]]$block_ids, use.names = FALSE)),
+    triomics_prepared_clr_block_ids(config)
+  )
+  prepared_clr <- triomics_read_prepared_clr(
+    output = output,
+    config = config,
+    ingested = ingested,
+    required_block_ids = clr_block_ids,
+    config_path = config_path
+  )
+  analysis <- config$analyses[[1L]]
+  block_ids <- triomics_b_characters(analysis$block_ids, "block_ids")
+  analysis_assays <- ingested$assays[block_ids]
+  analysis_registry <- ingested$feature_registry
+  used_prepared_clr_block_ids <- intersect(block_ids, clr_block_ids)
+  if (length(used_prepared_clr_block_ids)) {
+    if (is.null(prepared_clr) || any(!used_prepared_clr_block_ids %in% names(prepared_clr$blocks))) {
+      triomics_b_abort(
+        "B_PROVENANCE_SOURCE", "Stage B is missing a verified prepared CLR input for a declared block.",
+        "prepared_clr", "Run Stage A with the current CLR configuration before fitting Stage B."
+      )
+    }
+    for (block_id in used_prepared_clr_block_ids) {
+      analysis_assays[[block_id]] <- prepared_clr$blocks[[block_id]]$assay
+    }
+    analysis_registry <- triomics_bind_rows(lapply(block_ids, function(block_id) {
+      if (block_id %in% used_prepared_clr_block_ids) {
+        return(prepared_clr$blocks[[block_id]]$feature_registry)
+      }
+      raw_registry <- ingested$feature_registry[
+        as.character(ingested$feature_registry$block_id) == block_id, , drop = FALSE
+      ]
+      assay_keys <- rownames(analysis_assays[[block_id]])
+      positions <- match(assay_keys, as.character(raw_registry$feature_key))
+      if (anyNA(positions) || anyDuplicated(positions)) {
+        triomics_b_abort(
+          "B_PROVENANCE_SOURCE", "A raw Stage B block cannot be joined to its FeatureRegistry.",
+          paste0("feature_registry.", block_id),
+          "Keep the existing raw-only route keyed to its ingested feature identities."
+        )
+      }
+      raw_registry[positions, , drop = FALSE]
+    }))
   }
+  n_features <- sum(vapply(block_ids, function(block_id) {
+    nrow(analysis_assays[[block_id]])
+  }, integer(1L)))
+  n_fits <- as.integer(n_features) * as.integer(length(analysis$statistics$contrasts))
   max_fits <- config$execution$max_fits
   if (!is.numeric(max_fits) || length(max_fits) != 1L || is.na(max_fits) || n_fits > max_fits) {
     triomics_b_abort("B_DESIGN_BUDGET", "The declared feature-contrast fits exceed max_fits.",
                      key = "execution.max_fits")
   }
-  if (length(config$analyses) != 1L) {
-    triomics_b_abort("B_DESIGN_UNSUPPORTED", "This lane writes one analysis envelope.", key = "analyses")
-  }
-  analysis <- config$analyses[[1L]]
-  block_ids <- triomics_b_characters(analysis$block_ids, "block_ids")
   study <- list(
     study_id = ingested$study_id,
     preparation_context_id = analysis$preparation_context_id,
     sample_metadata = ingested$sample_metadata,
     sample_registry = ingested$sample_registry,
     declared_factor_levels = ingested$declared_factor_levels,
-    feature_registry = ingested$feature_registry,
-    assays = ingested$assays[block_ids],
+    feature_registry = analysis_registry,
+    assays = analysis_assays,
     assay_hashes = NULL,
     analysis_unit_map = NULL
   )
@@ -500,8 +547,23 @@ triomics_execute_stage_b <- function(config_path, output) {
     limma_version = fit$limma_version,
     config_sha256 = attr(config, "config_sha256"),
     preparation_refit = FALSE,
-    matrix_origin = "declared_measurement_matrix",
-    filter_applied = FALSE,
+    matrix_origin = if (!length(used_prepared_clr_block_ids)) {
+      "declared_measurement_matrix"
+    } else if (length(used_prepared_clr_block_ids) == length(block_ids)) {
+      "stage_a_prepared_clr"
+    } else {
+      "mixed"
+    },
+    filter_applied = if (length(used_prepared_clr_block_ids)) any(vapply(
+      used_prepared_clr_block_ids, function(block_id) {
+        operations <- prepared_clr$blocks[[block_id]]$fit_state$operation_order
+        filter_index <- which(vapply(operations, function(operation) {
+          identical(operation$stage, "filter")
+        }, logical(1L)))
+        length(filter_index) == 1L &&
+          !identical(as.character(operations[[filter_index[[1L]]]]$method), "none")
+      }, logical(1L)
+    )) else FALSE,
     runtime = list(
       r_version = paste(R.version$major, R.version$minor, sep = "."),
       limma_version = fit$limma_version
@@ -509,12 +571,67 @@ triomics_execute_stage_b <- function(config_path, output) {
     blocks = fit$blocks
   )
   payload <- c(payload, method_metadata)
+  if (length(used_prepared_clr_block_ids)) {
+    payload$prepared_clr <- prepared_clr$artifact_ref
+    payload$prepared_clr_block_ids <- unname(used_prepared_clr_block_ids)
+    payload$block_matrix_origins <- stats::setNames(lapply(block_ids, function(block_id) {
+      list(
+        block_id = block_id,
+        matrix_origin = if (block_id %in% used_prepared_clr_block_ids) {
+          "stage_a_prepared_clr"
+        } else {
+          "declared_measurement_matrix"
+        }
+      )
+    }), block_ids)
+    payload$preparation_summary <- list(
+      source = "stage_a",
+      preparation_refit = FALSE,
+      blocks = stats::setNames(lapply(block_ids, function(block_id) {
+        if (!block_id %in% used_prepared_clr_block_ids) {
+          return(list(
+            block_id = block_id,
+            matrix_origin = "declared_measurement_matrix",
+            filter_applied = FALSE
+          ))
+        }
+        prepared_block <- prepared_clr$blocks[[block_id]]
+        operations <- prepared_block$fit_state$operation_order
+        filter_index <- which(vapply(operations, function(operation) {
+          identical(operation$stage, "filter")
+        }, logical(1L)))
+        filter_operation <- if (length(filter_index) == 1L) operations[[filter_index[[1L]]]] else list()
+        list(
+          block_id = block_id,
+          matrix_origin = "stage_a_prepared_clr",
+          profile_id = as.character(prepared_block$fit_state$profile_id),
+          scale = prepared_block$scale,
+          training_unit_hash = as.character(prepared_block$fit_state$training_unit_hash),
+          feature_key_hash = triomics_hash_text(triomics_canonical_json(
+            as.list(prepared_block$feature_keys)
+          )),
+          n_input_features = as.integer(nrow(ingested$assays[[block_id]])),
+          n_fitted_features = as.integer(length(prepared_block$feature_keys)),
+          filter_method = if (length(filter_index) == 1L) as.character(filter_operation$method) else NULL,
+          filter_applied = length(filter_index) == 1L &&
+            !identical(as.character(filter_operation$method), "none")
+        )
+      }), block_ids)
+    )
+    payload$filter_applied_by <- if (isTRUE(payload$filter_applied)) "stage_a" else NULL
+  }
   payload <- triomics_b_finalize_public_result_identity(payload)
   payload_path <- file.path(output, "B", "block-results.json")
   triomics_write_json_atomic(payload, payload_path)
   inputs <- unname(lapply(ingested$source_manifests, function(source) {
     list(artifact_id = source$source_id, sha256 = source$sha256)
   }))
+  if (length(used_prepared_clr_block_ids)) {
+    inputs[[length(inputs) + 1L]] <- list(
+      artifact_id = prepared_clr$artifact_ref$artifact_id,
+      sha256 = prepared_clr$artifact_ref$payload_sha256
+    )
+  }
   envelope <- triomics_artifact_envelope(
     artifact_type = "block_results",
     artifact_id = "stage-b-block-results",
@@ -565,6 +682,10 @@ triomics_execute_stage_b <- function(config_path, output) {
     !is.na(provenance_context$producer_method_ids) & nzchar(provenance_context$producer_method_ids)
   ]
   provenance_context$producer_method_ids <- sort(unique(provenance_context$producer_method_ids), method = "radix")
+  if (length(used_prepared_clr_block_ids)) {
+    provenance_context$prepared_clr <- prepared_clr$artifact_ref
+    provenance_context$prepared_clr_block_ids <- unname(used_prepared_clr_block_ids)
+  }
   triomics_b_write_run_registry(list(
     schema_version = "2.0",
     run_id = "b-t01",

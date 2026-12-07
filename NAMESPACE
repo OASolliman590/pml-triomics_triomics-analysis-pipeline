@@ -1,5 +1,6 @@
 # Package internals are intentionally accessed through the local CLI and tests.
 export(simulate_study)
+export(prepare_study_onboarding)
 export(triomics_export_a)
 export(triomics_export_cache_key)
 export(triomics_export_resume_decision)

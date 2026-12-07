@@ -25,6 +25,9 @@ triomics_cnh_encode_atomic <- function(value) {
     if (storage == "double") values[missing] <- 0
     if (storage == "logical") values[missing] <- FALSE
   }
+  # JSON's numeric formatting can round CLR doubles and invalidate the saved matrix hash.
+  # The typed reader accepts both exact hexadecimal values and legacy JSON numbers.
+  if (storage == "double") values <- sprintf("%a", as.double(values))
   list(
     storage = storage,
     values = lapply(seq_along(values), function(index) unname(values[[index]])),
@@ -303,7 +306,10 @@ triomics_cnh_reject_prior_b <- function(root) {
   }
   handoff_dir <- file.path(root, "B", "handoffs")
   if (triomics_is_symlink(handoff_dir) || (dir.exists(handoff_dir) &&
-      length(list.files(handoff_dir, recursive = TRUE, all.files = TRUE, no.. = TRUE)))) {
+      length(triomics_filter_os_sidecars(
+        list.files(handoff_dir, recursive = TRUE, all.files = TRUE, no.. = TRUE),
+        root = handoff_dir
+      )))) {
     triomics_cnh_abort(
       "B_SCORE_REQUEST_CONFLICT",
       "A Stage B handoff already exists; the saved C request cannot be executed as a retry.",
@@ -311,8 +317,18 @@ triomics_cnh_reject_prior_b <- function(root) {
     )
   }
   request_dir <- file.path(root, "B", "clinical-score-association-requests")
+  if (triomics_is_symlink(request_dir)) {
+    triomics_cnh_abort(
+      "B_SCORE_REQUEST_AMBIGUOUS",
+      "The clinical request directory crosses a symbolic link.",
+      "B/clinical-score-association-requests"
+    )
+  }
   if (dir.exists(request_dir)) {
-    files <- list.files(request_dir, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+    files <- triomics_filter_os_sidecars(
+      list.files(request_dir, recursive = TRUE, all.files = TRUE, no.. = TRUE),
+      root = request_dir
+    )
     if (any(!files %in% c("request-01.json", "request-01.envelope.json"))) {
       triomics_cnh_abort(
         "B_SCORE_REQUEST_AMBIGUOUS",
@@ -749,10 +765,25 @@ triomics_cnh_publish_stage_b <- function(context, config_path, output) {
     triomics_cnh_abort("B_SCORE_REQUEST_INVALID", "The native clinical result must follow the ordinary Stage B feature producer.", "B/block-results.json")
   }
   b_payload <- triomics_cnh_read_json(b_payload_path, "Stage B block results")
+  expected_inputs <- fresh$source_inputs
+  clr_ids <- intersect(as.character(unlist(fresh$analysis$block_ids, use.names = FALSE)),
+                       triomics_prepared_clr_block_ids(fresh$config))
+  if (length(clr_ids)) {
+    prepared <- triomics_read_prepared_clr(current_root, fresh$config, fresh$ingested,
+                                           clr_ids, current_config_path)
+    if (!triomics_cnh_same_json(b_payload$prepared_clr, prepared$artifact_ref) ||
+        !identical(as.character(unlist(b_payload$prepared_clr_block_ids, use.names = FALSE)), clr_ids)) {
+      triomics_cnh_abort("B_SCORE_LINEAGE_INVALID", "The Stage B result has a different prepared CLR input.",
+                         "B/block-results.json")
+    }
+    expected_inputs[[length(expected_inputs) + 1L]] <- list(
+      artifact_id = prepared$artifact_ref$artifact_id, sha256 = prepared$artifact_ref$payload_sha256
+    )
+  }
   b_envelope <- triomics_cnh_validate_envelope(b_envelope_path, c(
     list(artifact_type = "block_results", artifact_id = "stage-b-block-results",
          study_id = fresh$study_id, config_sha256 = fresh$config_sha256,
-         payload_sha256 = triomics_sha256(b_payload_path), inputs = fresh$source_inputs)
+         payload_sha256 = triomics_sha256(b_payload_path), inputs = expected_inputs)
   ), "Stage B block results")
   if (!identical(as.character(b_payload$study_id), fresh$study_id) ||
       !identical(as.character(b_payload$analysis_id), fresh$analysis_id) ||
@@ -951,10 +982,16 @@ triomics_cnh_c_file_references <- function(root) {
     candidates <- list.files(preparation_root, recursive = TRUE, full.names = TRUE,
                              all.files = TRUE, no.. = TRUE)
     for (candidate in candidates) {
+      if (triomics_is_symlink(candidate)) {
+        triomics_cnh_abort(
+          "C_PUBLICATION_CONTEXT_INVALID", "A C preparation-state member is unsafe.",
+          basename(candidate), stage = "C"
+        )
+      }
       relative <- substring(normalizePath(candidate, winslash = "/", mustWork = TRUE),
                             nchar(root) + 2L)
       safe <- tryCatch(triomics_b07_child_path(root, relative), error = function(error) NULL)
-      if (is.null(safe) || triomics_is_symlink(candidate)) {
+      if (is.null(safe)) {
         triomics_cnh_abort(
           "C_PUBLICATION_CONTEXT_INVALID", "A C preparation-state member is unsafe.",
           relative, stage = "C"
@@ -962,6 +999,7 @@ triomics_cnh_c_file_references <- function(root) {
       }
       info <- file.info(candidate)
       if (isTRUE(info$isdir)) next
+      if (triomics_is_os_sidecar(candidate)) next
       if (grepl("[.]tmp$", basename(candidate))) {
         triomics_cnh_abort(
           "C_PUBLICATION_CONTEXT_INVALID", "A partial preparation-state write is present.",
@@ -1854,8 +1892,10 @@ triomics_cnh_has_saved_c_state <- function(root) {
                      "B/clinical-score-association-requests", "B/handoffs", "D")) {
     path <- tryCatch(triomics_b07_child_path(root, relative), error = function(error) NULL)
     if (is.null(path) || triomics_is_symlink(path)) return(TRUE)
-    if (dir.exists(path) && length(list.files(path, recursive = TRUE, all.files = TRUE,
-                                              no.. = TRUE))) return(TRUE)
+    if (dir.exists(path) && length(triomics_filter_os_sidecars(
+      list.files(path, recursive = TRUE, all.files = TRUE, no.. = TRUE),
+      root = path
+    ))) return(TRUE)
   }
   FALSE
 }

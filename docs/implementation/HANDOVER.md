@@ -1,3 +1,93 @@
+# Exported-feature exploratory PCA
+
+Native C, D and private reporting now support a sole descriptive concatenated PCA with unknown measured-source selection. No qualified clinical endpoint or significance claim is published. The archived-source regression passed 654 assertions and the installed synthetic C/D/report chain completed. [Scope and review](reviews/2026-11-23-exported-feature-pca.md)
+
+The complete exploratory feature table now renders through the reviewed large-table publication path. The report records the rendering strategy in its manifest.
+
+**Resume instruction.** For an eligible study, retain the documented source histories, use the existing paired B output and run C, D and report with the producing configuration. The separate RDY-006 package disposition follows below.
+
+# RDY-006 clean package gate
+
+The package command reached its 7,200-second deadline during the packaged tests. No final Status line was written. Final testthat totals unavailable. The sole approved attempt was charged.
+
+**Resume instruction.** Resume from this timeout receipt and its preserved partial logs when deciding how to complete package verification. Any second package command requires a new execution allowance. [Package receipt](reviews/2026-11-19-rdy006-clean-package.md)
+
+## Historical checkpoints below
+
+# RDY-006 detached ownership and package decision
+
+Fresh Astra passed the detached-process and log-recovery repair. Its focused re-review closed both execution findings and approved one check of the frozen archive under the original time limits. The review permits Sol to reserve it after the capacity check passes.
+
+Sol deferred the single package check. At the final capacity read-back two other R test jobs had run for 85 and 82 minutes and were using 89.6% and 90.8% CPU. The native reservation and output were empty. Package status and package test counts are pending.
+
+**Resume instruction.** Resume RDY-006 from the accepted execution audit on archive 6f78ac5. Recheck for competing heavy verification jobs. Once capacity is clear, verify the frozen archive, runtime, tool manifest and empty reservation, record the Sol execution decision, then run the one supervised package check. Preserve the original attempt limits and review evidence. [Repair receipt](reviews/2026-11-18-rdy006-detached-ownership.md)
+
+## Historical checkpoints below
+
+# RDY-006 preflight stopped before package reservation
+
+The packaged C-07 plan test is fixed at `87ae7a2`. Archived-source and installed runs each passed 606 assertions. The outstanding package supervisor lost sight of a detached process while its outer group was empty. The witness and independent replay recovered their exact children. The package check remains unspent, and the execution audit is pending. [Preflight and verification receipt](reviews/2026-11-18-rdy006-preflight.md)
+
+**Resume RDY-006 from 87ae7a2. Review an ownership design that covers nested detached processes and runtime helpers. Verify it with harmless commands and verify child thread limits before the separate execution audit and single reservation. Preserve all negative preflight evidence.**
+
+## Historical checkpoints below
+
+# C-07 startup, process records and cleanup verified
+
+Integration candidate `31dfa02` passed 40 focused tests and 606 assertions in each of the archived-source and installed-package runs. Fresh Astra passed the scoped review. Sol integrated the runner and tests. The four scientific scenarios are still pending. [Evidence and scope](reviews/2026-11-18-c07-process-records.md)
+
+**Resume from 31dfa02 for RDY-006. Correct the external package-check supervisor findings, demonstrate the harmless-process preflight and obtain the separate execution audit before reserving the single clean-archive package check. Preserve this C-07 evidence and prior attempts.**
+
+## Historical checkpoints below
+
+# C-07 cleanup fixed, source verification blocked
+
+Fresh Astra confirmed C07-ASTRA-FINAL-01 fixed on `ae40233`. Installed checks passed 569 assertions. The archived source suite recorded 508 passes, one failure and five errors at worker startup or in downstream assertions. The candidate is preserved on `codex/c07-log-cleanup-20261118`. Scientific fits and package checks for this cycle are zero. [Repair receipt](reviews/2026-11-18-c07-diagnostic-cleanup.md)
+
+**Resume from ae40233 and investigate why source-mode workers miss the existing readiness window. Preserve the diagnostic fix and prior attempts. Verify the source gate before integration.**
+
+## Historical checkpoints below
+
+# Closed blocked: C-07 new bounded cycle, 18 November 2026
+
+Read [the close receipt](reviews/2026-11-18-c07-bounded-cycle-close.md) and [fresh Astra audit](reviews/2026-11-18-c07-final-astra-audit.md). Candidate `0e617ae` is preserved, not integrated. Luna and Sol source/installed-bound suites each passed 34 tests / 542 assertions, zero failures/errors/warnings/skips. Sol nevertheless reproduced diagnostic-read failure bypassing CLI unwind cleanup; Astra confirmed C07-ASTRA-FINAL-01, audit_pass no. The exact witness child and harnesses are stopped.
+
+Initial1 + repairs2/2 are exhausted; all run-owned agents are terminal. No repair3, active polling, package gate or qualification fit. C-07 remains unaccepted; native qualification fits0, package attempts0. The earlier failed installed launch and diagnostic setups remain recorded. Accepted Stage D/M1–M9/G7–G9, scientific protocol and protected files are unchanged.
+
+Literal resume: **Obtain authorization for a new bounded C-07 cycle from `0e617ae`, limited to C07-ASTRA-FINAL-01/C07-R2-SOL-01: cleanup must run independently of diagnostic construction failures. Preserve all attempts, use a fresh Luna and independent Sol/Astra review, and do not redo accepted Stage D. No scientific/package execution before its applicable prerequisites pass.**
+
+## Historical checkpoints below
+
+# Active: C-07 final snapshot audit, 18 November 2026
+
+Candidate `0e617ae` is preserved and not integrated. Luna final repair2 and Sol immutable source/installed-bound checks each passed 34 tests / 542 assertions, with zero failures, errors, warnings or skips. Sol reproduced C07-R2-SOL-01: diagnostic log reading can throw before CLI unwind cleanup. The exact test child was stopped by the coordinator and its private group verified empty.
+
+Fresh read-only `/root/c07_20261118_astra_final` audits that immutable candidate and evidence. Initial1 + repairs2/2 are exhausted; no repair3. Native qualification fits0; package attempts0; scientific qualification remains unestablished. Accepted Stage D/M1–M9/G7–G9 are unchanged.
+
+Literal resume: **Join the existing C07 Astra final audit; do not restart Luna or rerun completed gates. Reconcile its verdict, preserve the independently reproduced cleanup blocker and all attempt records, update the final receipt and close this bounded cycle. No scientific/package run or product integration unless the required gates actually pass.**
+
+## Historical checkpoints below
+
+# Active: C-07 final targeted repair2, 17 November 2026
+
+Preserved repair1 `f296f5d` is not integrated. Read [the repair1 review](reviews/2026-11-17-c07-repair1-review.md). All four initial findings are addressed in source, but the no-fit production witness remains RED: worker436pass/23fail/1error; independent single-test25pass/6fail/1error. Both warn0/skip0. The same Luna now owns final repair2/2 for the process-tree boundary, CLI unwind cleanup and retained diagnostics. Native qualification fits0; package attempts0.
+
+Prior exhausted cycle and new initial/repair1 history stay preserved. Accepted Stage D/M1–M9/G7–G9 remain unchanged. No repair3, native gate or acceptance before its prerequisites.
+
+Literal resume: **Join `/root/c07_20261117_luna` final repair2 in the existing c07-bounded-20261117 worktree, starting from f296f5d. Read the local repair2 brief/state. Do not restart it. Inspect its immutable handback, perform scoped Sol review and independent no-fit verification, then the applicable fresh Astra gates. Preserve attempts and accepted Stage D.**
+
+## Historical checkpoints below
+
+# Active: C-07 targeted repair1,17 November2026
+
+New-cycle initial candidate `3924e09` is preserved and not integrated. Read [the initial review](reviews/2026-11-17-c07-initial-review.md). Worker no-fit source run332pass/24fail; independent Sol review changes_required. Sol's immutable rerun stalled and was stopped with exact owned-process cleanup; no final counts. No qualification fits or package attempts.
+
+Same Luna continues targeted repair1/2 in the existing new-cycle worktree, limited to runner/test pair. Original exhausted cycle remains historical. Accepted Stage D/M1–M9/G7–G9 unchanged. Required native/Astra gates remain closed.
+
+Literal resume: **Join the same RDY-002-CYCLE-20261117 repair1 worker, inspect its immutable result, perform focused Sol rereview and bounded independent no-fit verification. Do not restart workers, reset attempts or redo accepted Stage D.**
+
+## Historical checkpoints below
+
 # Closed blocked: RDY-002 final repair 2
 
 Closing documents recovered intact after SSD reconnection on 10 November 2026. This close adds documentation only; no worker, test or scientific fit was restarted.
